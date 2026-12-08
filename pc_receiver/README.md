@@ -1,0 +1,43 @@
+# Quest Bridge PC receiver
+
+Install the wheel from the project's GitHub release or run `python -m pip install -e ./pc_receiver` in the source checkout. The CLI and Python API both start a TCP receiver and announce it over UDP.
+
+```sh
+quest-bridge-receiver --video test-pattern --viz
+quest-bridge-receiver --record recordings/session.jsonl
+quest-bridge-receiver --help
+```
+
+The JSONL file starts with recording metadata, followed by one raw tracking payload per line. Lines include a receiver sequence number and a PC wall-clock timestamp.
+
+## Receive tracking
+
+```python
+from quest_bridge import QuestBridge
+
+with QuestBridge() as bridge:
+    frame = bridge.wait_frame(timeout=30)
+    while True:
+        if frame.head is not None:
+            print(frame.head.position, frame.controllers.right.axis)
+        frame = bridge.wait_frame(after_seq=frame.seq, timeout=5)
+```
+
+`latest_frame()` is non-blocking. `wait_frame()` raises `TimeoutError` on timeout. Frames carry metres and xyzw quaternions in right-handed OpenXR tracking space. Head and controller poses can be `None`. Each hand provides a (26, 7) joint array, with palm first and wrist second. Check `active` and the per-joint `status` before using it. The (24, 7) body array follows `frame.body.joint_names`. Unavailable joint slots contain zeroes, including a zero quaternion. The headset supplies app-relative timestamps in nanoseconds. PC and headset clocks are independent.
+
+## Send video to the headset
+
+```python
+import numpy as np
+from quest_bridge import QuestBridge
+
+with QuestBridge(video="frames") as bridge:
+    rgb = np.zeros((480, 640, 3), dtype=np.uint8)
+    rgb[:, :, 1] = 180
+    bridge.push_video_frame(rgb)
+    input("Streaming green frame. Press Enter to stop. ")
+```
+
+Push successive RGB arrays to update the image. The sender retains the latest frame. `set_video_enabled(False)` stops the preview, and `set_video_enabled(True)` asks the headset to resume.
+
+For a webcam install `opencv-python` and run `quest-bridge-receiver --camera webcam --camera-device 0`. For RealSense install a compatible `pyrealsense2` build and use `--camera realsense`. The [examples directory](https://github.com/BotRunner64/quest-bridge/tree/main/pc_receiver/examples) includes both sources and a MuJoCo renderer.

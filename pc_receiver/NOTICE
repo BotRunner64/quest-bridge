@@ -1,0 +1,4 @@
+Quest Bridge incorporates and adapts networking, WebRTC, and PC receiver code from
+BotRunner64/pico-bridge, distributed under the Apache License, Version 2.0.
+https://github.com/BotRunner64/pico-bridge
+91f4d5a175bc61fc1dc032e52d512f9fec88be56

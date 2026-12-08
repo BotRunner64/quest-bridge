@@ -1,0 +1,87 @@
+# Unity generated folders
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/MemoryCaptures/
+/Recordings/
+/recordings/
+
+# Unity cache and generated files
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+.vsconfig
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Gradle and Android build cache
+.gradle/
+gradle-app.setting
+local.properties
+
+# Build outputs
+*.apk
+*.aab
+*.unitypackage
+*.unitypackage.meta
+*.app
+
+# Crashlytics generated file
+crashlytics-build.properties
+
+# Addressables generated data
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+
+# Temporary auto-generated Android Assets
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+.omx/
+/.codex
+
+# Python cache and test artifacts
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Worktrees
+.worktrees/
+/.agents/
+/.aws/
+/quest_bridge_recordings/
+/dist/
+/pc_receiver/dist/
+/pc_receiver/build/
+/ProjectSettings/PackageManager.policy
+/*.log
+/.utmp/
+/Assets/XR/Temp/
+/Assets/XR/Temp.meta
