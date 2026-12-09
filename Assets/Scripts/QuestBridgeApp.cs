@@ -121,7 +121,7 @@ namespace QuestBridge
             if (Time.unscaledTime < nextStatus) return;
             nextStatus = Time.unscaledTime + 0.15f;
             status.text = connected
-                ? $"Quest Bridge    •    {tcp.serverAddress}:{tcp.serverPort}\nTracking live" +
+                ? $"Quest Bridge    •    {tcp.serverAddress}:{tcp.serverPort}\nTracking: {tcp.TrackingTransport}" +
                   (allowVideo ? $"    |    Video: {video.Status}    |    A: video" : "") +
                   $"\n{channels[selected]} {(SelectedEnabled ? "ON" : "OFF")}    |    X: select    Y: toggle"
                 : $"Quest Bridge    •    {tcp.State}\nStart quest-bridge-receiver on the same LAN";

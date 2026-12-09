@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -47,7 +48,10 @@ namespace QuestBridge.Network
         private readonly ConcurrentQueue<NetPacket> _recvQueue = new ConcurrentQueue<NetPacket>();
         private readonly ConcurrentQueue<ConnectionEvent> _connectionEvents = new ConcurrentQueue<ConnectionEvent>();
         private readonly ConcurrentQueue<byte[]> _sendQueue = new ConcurrentQueue<byte[]>();
-        private readonly ConcurrentQueue<string> _trackingQueue = new ConcurrentQueue<string>();
+        private string _latestTracking;
+        private volatile byte[] _udpToken;
+        private volatile string _trackingTransport = "TCP";
+        public string TrackingTransport => _trackingTransport;
         private volatile bool _running;
         private int _connectGeneration;
         private float _connectStartedAt;
@@ -73,7 +77,6 @@ namespace QuestBridge.Network
             try
             {
                 socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                socket.ReceiveTimeout = 2000;
                 socket.SendTimeout = 5000;
                 socket.NoDelay = true;
                 socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
@@ -113,8 +116,7 @@ namespace QuestBridge.Network
 
         public void EnqueueTracking(string json)
         {
-            if (_trackingQueue.Count < 2)
-                _trackingQueue.Enqueue(json);
+            Interlocked.Exchange(ref _latestTracking, json);
         }
 
         public void SendFunction(string functionName, string valueJson)
@@ -194,6 +196,8 @@ namespace QuestBridge.Network
                         return;
                     }
 
+                    _trackingTransport = IPAddress.IsLoopback(((IPEndPoint)attempt.Socket.RemoteEndPoint).Address)
+                        ? "TCP" : "negotiating";
                     State = SocketState.Working;
                     _lastHeartbeat = 0;
                     _lastReportedConnectFailure = null;
@@ -205,7 +209,7 @@ namespace QuestBridge.Network
                 _sendThread = new Thread(() => SendLoop(attempt.Socket, attempt.Generation)) { IsBackground = true };
                 _sendThread.Start();
 
-                SendConnectInit();
+                SendConnectInit(_trackingTransport == "negotiating");
 
                 _connectionEvents.Enqueue(new ConnectionEvent(ConnectedEvent, attempt.Generation));
             }
@@ -251,14 +255,14 @@ namespace QuestBridge.Network
             }
         }
 
-        private void SendConnectInit()
+        private void SendConnectInit(bool requestUdp)
         {
             // Send CONNECT with device SN
             var connectData = Encoding.UTF8.GetBytes($"{DeviceSN}|-1");
             _sendQueue.Enqueue(PackageHandle.Pack(NetCMD.PACKET_CCMD_CONNECT, connectData));
 
             // Send VERSION
-            var versionData = Encoding.UTF8.GetBytes("QuestBridge|0.1.0");
+            var versionData = Encoding.UTF8.GetBytes(requestUdp ? "QuestBridge|0.2.0|udp1" : "QuestBridge|0.2.0");
             _sendQueue.Enqueue(PackageHandle.Pack(NetCMD.PACKET_CCMD_SEND_VERSION, versionData));
         }
 
@@ -281,12 +285,13 @@ namespace QuestBridge.Network
                         if (!IsActiveSocket(socket, generation)) break;
                         NetPacket pkt;
                         while ((pkt = PackageHandle.Unpack(recvBuffer)) != null)
-                            _recvQueue.Enqueue(pkt);
+                        {
+                            if (pkt.Cmd == NetCMD.PACKET_CMD_TRACKING_UDP && pkt.Data.Length == 16)
+                                _udpToken = pkt.Data;
+                            else
+                                _recvQueue.Enqueue(pkt);
+                        }
                     }
-                }
-                catch (SocketException e) when (e.SocketErrorCode == SocketError.TimedOut)
-                {
-                    continue;
                 }
                 catch (SocketException)
                 {
@@ -303,40 +308,52 @@ namespace QuestBridge.Network
 
         private void SendLoop(Socket socket, int generation)
         {
-            while (IsActiveSocket(socket, generation))
+            UdpTrackingSender udp = null;
+            bool negotiating = _trackingTransport == "negotiating";
+            var negotiation = System.Diagnostics.Stopwatch.StartNew();
+            try
             {
-                try
+                while (IsActiveSocket(socket, generation))
                 {
-                    // Priority: tracking data
-                    if (SendTrackingData && _trackingQueue.TryDequeue(out var trackingJson))
+                    if (negotiating)
                     {
-                        var json = $"{{\"functionName\":\"Tracking\",\"value\":{trackingJson}}}";
-                        var data = Encoding.UTF8.GetBytes(json);
-                        var packet = PackageHandle.Pack(NetCMD.PACKET_CCMD_TO_CONTROLLER_FUNCTION, data);
-                        if (!SendAll(socket, generation, packet))
-                            break;
+                        var token = _udpToken;
+                        if (token != null)
+                        {
+                            udp = new UdpTrackingSender((IPEndPoint)socket.RemoteEndPoint, token);
+                            negotiating = false;
+                            _trackingTransport = "UDP";
+                        }
+                        else if (negotiation.ElapsedMilliseconds >= 2000)
+                        {
+                            negotiating = false;
+                            _trackingTransport = "TCP"; // Older receivers do not advertise UDP.
+                        }
                     }
 
-                    // Then: queued commands
-                    if (_sendQueue.TryDequeue(out var raw))
+                    if (_sendQueue.TryDequeue(out var raw) && !SendAll(socket, generation, raw))
+                        break;
+                    if (SendTrackingData && !negotiating)
                     {
-                        if (!SendAll(socket, generation, raw))
-                            break;
+                        string tracking = Interlocked.Exchange(ref _latestTracking, null);
+                        if (tracking != null)
+                        {
+                            if (udp != null) udp.Send(tracking);
+                            else
+                            {
+                                string json = $"{{\"functionName\":\"Tracking\",\"value\":{tracking}}}";
+                                var packet = PackageHandle.Pack(NetCMD.PACKET_CCMD_TO_CONTROLLER_FUNCTION,
+                                    Encoding.UTF8.GetBytes(json));
+                                if (!SendAll(socket, generation, packet)) break;
+                            }
+                        }
                     }
-                    else
-                    {
-                        Thread.Sleep(1);
-                    }
-                }
-                catch (SocketException)
-                {
-                    break;
-                }
-                catch (ObjectDisposedException)
-                {
-                    break;
+                    Thread.Sleep(1);
                 }
             }
+            catch (SocketException) { }
+            catch (ObjectDisposedException) { }
+            finally { udp?.Dispose(); }
 
             CloseActiveSocket(socket, generation, notify: true);
         }
@@ -481,7 +498,8 @@ namespace QuestBridge.Network
         private void DrainConnectionQueues()
         {
             while (_sendQueue.TryDequeue(out _)) { }
-            while (_trackingQueue.TryDequeue(out _)) { }
+            Interlocked.Exchange(ref _latestTracking, null);
+            _udpToken = null;
             while (_recvQueue.TryDequeue(out _)) { }
         }
 

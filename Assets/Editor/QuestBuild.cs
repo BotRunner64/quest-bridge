@@ -30,7 +30,7 @@ public static class QuestBuild
             throw new InvalidOperationException("Switch the active build target to Android first.");
         PlayerSettings.companyName = "BotRunner64";
         PlayerSettings.productName = "Quest Bridge";
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = "0.2.0";
         PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "org.questbridge.client");
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;

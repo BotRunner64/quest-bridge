@@ -2,17 +2,17 @@
 
 把 Meta Quest 3S 的追踪数据实时传给电脑，并在头显中查看电脑推送的 RGB 视频。Quest 端是 Unity / OpenXR 的 Android 应用，电脑端提供 Python SDK、命令行接收器、JSONL 录制和 Rerun 三维可视化。两端通过局域网自动发现，视频使用 WebRTC。
 
-v0.1.0 是面向 Quest 3S 联调的预览版。已验证 Android 构建、Python 接收器与 Unity 编辑器之间的双向通信，以及 1280 × 720 视频解码。头显传感器、透视和设备端显示仍待 Quest 3S 实测。
+v0.2.0 在局域网上使用 UDP 实时传输追踪快照。USB 调试连接和旧版收发端使用 TCP 传输追踪。
 
 ## 在 Quest 3S 上运行
 
 1. 在头显上启用开发者模式。通过 USB 连接电脑，在头显内允许 USB 调试。
-2. 从 [v0.1.0 下载页](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.1.0) 下载 APK 和 Python wheel，在下载目录执行以下命令。
+2. 从 [v0.2.0 下载页](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.2.0) 下载 APK 和 Python wheel，在下载目录执行以下命令。
 
    ```sh
    adb devices -l
    adb install -r quest-bridge.apk
-   python -m pip install quest_bridge-0.1.0-py3-none-any.whl
+   python -m pip install quest_bridge-0.2.0-py3-none-any.whl
    quest-bridge-receiver --video test-pattern --viz
    ```
 
@@ -54,7 +54,7 @@ with QuestBridge() as bridge:
 
 ## 网络与 USB 调试
 
-自动发现使用 UDP 29888，追踪与视频信令使用 TCP 63901。WebRTC 媒体在两端通过 ICE 协商 UDP 端口。协议用于可信局域网，接收器会接受新连接并替换旧客户端。多网卡环境可指定 `quest-bridge-receiver --advertise-ip <电脑的局域网IPv4>`。若发现失败，检查无线客户端隔离和电脑防火墙。
+自动发现使用 UDP 29888。默认情况下，电脑在同一个端口号 63901 上接收 TCP 控制和 UDP 追踪。局域网防火墙需允许这两种协议。头显会通过 TCP 协商无线追踪，每个会话使用单一追踪通道。新版接收器收到首个完整 UDP 帧时会记录 `receiving UDP tracking`。头显以回环地址连接时使用 TCP，可通过 ADB 转发。WebRTC 媒体在两端通过 ICE 协商 UDP 端口。协议用于可信局域网，接收器会接受新连接并替换旧客户端。多网卡环境可指定 `quest-bridge-receiver --advertise-ip <电脑的局域网IPv4>`。若发现失败，检查无线客户端隔离和电脑防火墙。
 
 可以在 USB 调试连接中指定电脑地址，跳过广播：
 
@@ -74,6 +74,6 @@ python -m pip install -e ./pc_receiver pytest
 python -m pytest -q pc_receiver/tests
 ```
 
-APK 输出为 `Builds/quest-bridge.apk`，采用 IL2CPP 和 ARM64。测试套件包含用真实 TCP 连接传送追踪、WebRTC 协商与解码的本机回环测试。使用 Unity 编辑器检查媒体链路时，先启动带 `--video test-pattern` 的接收器，再运行 `Unity -batchmode -projectPath . -executeMethod QuestPlayModeCheck.Run -logFile PlayMode.log`。此检查需要图形设备，收到三帧已解码视频后自动退出。
+APK 输出为 `Builds/quest-bridge.apk`，采用 IL2CPP 和 ARM64。测试套件包含真实 UDP/TCP 追踪和 WebRTC 协商与解码的本机回环测试。使用 Unity 编辑器检查媒体链路时，先启动带 `--video test-pattern` 的接收器，再运行 `Unity -batchmode -projectPath . -executeMethod QuestPlayModeCheck.Run -logFile PlayMode.log`。此检查需要图形设备，收到三帧已解码视频后自动退出。
 
 项目移植自 [Pico-Bridge](https://github.com/BotRunner64/pico-bridge)，保留其网络封包、接收器 API 结构和 WebRTC 信令。来源和授权见 [NOTICE](NOTICE) 与 [LICENSE](LICENSE)。

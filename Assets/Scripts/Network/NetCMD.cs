@@ -23,6 +23,7 @@ namespace QuestBridge.Network
         public const byte PACKET_CMD_CUSTOM_TO_PC = 0x72;
 
         // PC -> VR commands
+        public const byte PACKET_CMD_TRACKING_UDP = 0x73;
         public const byte PACKET_CMD_FROM_CONTROLLER_COMMON_FUNCTION = 0x5F;
         public const byte PACKET_CMD_CUSTOM_TO_VR = 0x71;
         public const byte PACKET_CMD_TCPIP = 0x7E;

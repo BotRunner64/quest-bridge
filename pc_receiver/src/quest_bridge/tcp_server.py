@@ -9,6 +9,7 @@ import inspect
 import logging
 from typing import Any, Callable
 
+from .udp_tracking import TrackingDatagrams
 from .protocol import CMD, Packet, PacketParser, pack
 from .camera_request import CameraRequest
 
@@ -68,6 +69,8 @@ class QuestBridgeServer:
         self._device_sn: str = ""
         self._connected = False
         self._client_lock = asyncio.Lock()
+        self._udp = TrackingDatagrams(self._deliver_tracking)
+        self._udp_transport: asyncio.DatagramTransport | None = None
 
     # ── public API ─────────────────────────────────────────
 
@@ -75,9 +78,21 @@ class QuestBridgeServer:
         self._server = await asyncio.start_server(
             self._handle_client, self.host, self.port
         )
+        # Bind UDP and TCP to the same port, including when a test requests port zero.
+        address = self._server.sockets[0].getsockname()
+        try:
+            self._udp_transport, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+                lambda: self._udp, local_addr=address[:2], family=self._server.sockets[0].family
+            )
+        except OSError as exc:
+            log.warning("UDP tracking unavailable on %s, using TCP: %s", address, exc)
         log.info("listening on %s:%d", self.host, self.port)
 
     async def stop(self) -> None:
+        self._udp.reset()
+        if self._udp_transport is not None:
+            self._udp_transport.close()
+            self._udp_transport = None
         server = self._server
         self._server = None
         if server:
@@ -133,6 +148,7 @@ class QuestBridgeServer:
                 self._writer = None
                 self._connected = False
 
+            self._udp.reset()
             self._writer = writer
             self._connected = True
             self._device_sn = ""
@@ -157,6 +173,7 @@ class QuestBridgeServer:
             should_stop_camera = False
             async with self._client_lock:
                 if self._writer is writer:
+                    self._udp.reset()
                     self._connected = False
                     self._writer = None
                     self._device_sn = ""
@@ -199,6 +216,7 @@ class QuestBridgeServer:
         should_stop_camera = False
         async with self._client_lock:
             if self._writer is writer:
+                self._udp.reset()
                 self._connected = False
                 self._writer = None
                 self._device_sn = ""
@@ -232,7 +250,7 @@ class QuestBridgeServer:
         if pkt.cmd == CMD.CONNECT:
             self._handle_connect(pkt, writer)
         elif pkt.cmd == CMD.SEND_VERSION:
-            self._handle_version(pkt, writer)
+            await self._handle_version(pkt, writer)
         elif pkt.cmd == CMD.CLIENT_HEARTBEAT:
             await self._handle_heartbeat(pkt, writer)
         elif pkt.cmd == CMD.TO_CONTROLLER_FUNCTION:
@@ -250,11 +268,15 @@ class QuestBridgeServer:
         self._device_sn = parts[0] if parts else text
         log.info("device connected: SN=%s", self._device_sn)
 
-    def _handle_version(self, pkt: Packet, writer: asyncio.StreamWriter) -> None:
+    async def _handle_version(self, pkt: Packet, writer: asyncio.StreamWriter) -> None:
         if not self._is_active_writer(writer):
             return
         text = pkt.data.decode("utf-8", errors="replace")
         log.info("device version: %s", text)
+        peer = _peer_ip(writer)
+        if self._udp_transport is not None and peer and "udp1" in text.split("|")[2:]:
+            token = self._udp.token or self._udp.begin(peer)
+            await self._send_packet(pack(CMD.TRACKING_UDP, token), "UDP tracking offer", writer)
 
     async def _handle_heartbeat(self, pkt: Packet, writer: asyncio.StreamWriter) -> None:
         if not self._is_active_writer(writer):
@@ -285,16 +307,13 @@ class QuestBridgeServer:
         value = obj.get("value", obj)
 
         if fn_name == "Tracking":
-            if self._on_tracking:
+            if self._on_tracking and self._udp.last_seq is None:
                 try:
                     tracking_data = self._decode_tracking_value(value)
                 except (json.JSONDecodeError, TypeError, UnicodeDecodeError) as e:
                     log.warning("bad tracking payload: %s", e)
                     return
-                try:
-                    self._on_tracking(tracking_data)
-                except Exception:
-                    log.exception("tracking callback failed; dropping frame")
+                self._deliver_tracking(tracking_data)
         elif fn_name == "StartReceivePcCamera":
             self._handle_camera_start(value, writer)
         elif fn_name == "StopReceivePcCamera":
@@ -303,6 +322,13 @@ class QuestBridgeServer:
             log.info("function: %s", fn_name)
             if self._on_function:
                 self._on_function(fn_name, value)
+
+    def _deliver_tracking(self, data: dict[str, Any]) -> None:
+        if self._on_tracking:
+            try:
+                self._on_tracking(data)
+            except Exception:
+                log.exception("tracking callback failed; dropping frame")
 
     def _handle_camera_start(self, value: Any, writer: asyncio.StreamWriter | None = None) -> None:
         try:
