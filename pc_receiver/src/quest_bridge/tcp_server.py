@@ -68,6 +68,7 @@ class QuestBridgeServer:
         self._writer: asyncio.StreamWriter | None = None
         self._device_sn: str = ""
         self._connected = False
+        self._tcp_tracking = False
         self._client_lock = asyncio.Lock()
         self._udp = TrackingDatagrams(self._deliver_tracking)
         self._udp_transport: asyncio.DatagramTransport | None = None
@@ -123,6 +124,12 @@ class QuestBridgeServer:
         return self._connected
 
     @property
+    def tracking_transport(self) -> str | None:
+        if self.connected and self._udp.last_seq is not None:
+            return "UDP"
+        return "TCP" if self.connected and self._tcp_tracking else None
+
+    @property
     def device_sn(self) -> str:
         return self._device_sn
 
@@ -149,6 +156,7 @@ class QuestBridgeServer:
                 self._connected = False
 
             self._udp.reset()
+            self._tcp_tracking = False
             self._writer = writer
             self._connected = True
             self._device_sn = ""
@@ -313,6 +321,7 @@ class QuestBridgeServer:
                 except (json.JSONDecodeError, TypeError, UnicodeDecodeError) as e:
                     log.warning("bad tracking payload: %s", e)
                     return
+                self._tcp_tracking = True
                 self._deliver_tracking(tracking_data)
         elif fn_name == "StartReceivePcCamera":
             self._handle_camera_start(value, writer)

@@ -12,35 +12,8 @@ from typing import Any
 from .bridge import QuestBridge
 from .recording import TrackingRecorder
 
-_viz_push: Any = None  # set to visualiser.push_frame when --viz is active
 _STATUS_INTERVAL_SECONDS = 5.0
 log = logging.getLogger("quest_bridge.cli")
-
-
-def _visualiser_enabled(args: argparse.Namespace) -> bool:
-    return args.viz or args.viz_connect
-
-
-def _push_visualiser(data: dict[str, Any]) -> None:
-    if _viz_push is not None:
-        _viz_push(data)
-
-
-def _build_raw_tracking_callback(
-    *,
-    viz_enabled: bool,
-    recorder: TrackingRecorder | None,
-) -> Any:
-    if not viz_enabled and recorder is None:
-        return None
-
-    def handle_raw_tracking(data: dict[str, Any]) -> None:
-        if viz_enabled:
-            _push_visualiser(data)
-        if recorder is not None:
-            recorder.record_tracking(data)
-
-    return handle_raw_tracking
 
 
 def _format_status(stats: Any) -> str:
@@ -61,26 +34,13 @@ def _format_status(stats: Any) -> str:
 
 
 async def _run(args: argparse.Namespace) -> None:
-    global _viz_push
-    viz_enabled = _visualiser_enabled(args)
     status_interval = max(float(args.status_interval), 0.0)
     _validate_args(args)
 
     sdk_video = "frames" if args.camera else None if args.video == "disabled" else args.video
     sdk_video_enabled = bool(args.camera) or args.video != "disabled"
 
-    # Start Rerun visualiser if requested
-    if viz_enabled:
-        from . import visualiser
-
-        visualiser.init(
-            spawn=not args.viz_connect,
-            connect=args.viz_connect,
-            follow=not args.viz_no_follow,
-        )
-        _viz_push = visualiser.push_frame
-        print("Rerun 3D viewer ready")
-
+    viewer = None
     recorder = TrackingRecorder(args.record) if args.record is not None else None
     if recorder is not None:
         recorder.open()
@@ -93,12 +53,16 @@ async def _run(args: argparse.Namespace) -> None:
         video=sdk_video,
         video_enabled=sdk_video_enabled,
         print_tracking=args.print_tracking,
-        on_raw_tracking=_build_raw_tracking_callback(viz_enabled=viz_enabled, recorder=recorder),
+        on_raw_tracking=recorder.record_tracking if recorder else None,
     )
     camera_worker: _CameraCaptureWorker | None = None
 
     try:
         bridge.start()
+        if args.web:
+            from .web_viewer import start_viewer
+            viewer = await start_viewer(bridge, args.web_port)
+            print(f"Web Viewer: http://127.0.0.1:{args.web_port}/", flush=True)
         if args.camera:
             camera_worker = _CameraCaptureWorker(bridge, args)
             camera_worker.start()
@@ -122,24 +86,17 @@ async def _run(args: argparse.Namespace) -> None:
             if status_interval > 0 and loop_time - last_status_time >= status_interval:
                 print(_format_status(stats), flush=True)
                 last_status_time = loop_time
-            if viz_enabled:
-                from . import visualiser as vis_mod
-
-                vis_mod.set_connection_state(stats.connected, stats.device_sn)
     except asyncio.CancelledError:
         pass
     finally:
         if camera_worker is not None:
             camera_worker.stop()
+        if viewer is not None:
+            await viewer.cleanup()
         bridge.close()
         if recorder is not None:
             print(f"Tracking recording saved to {recorder.path} ({recorder.frame_count} frames)")
             recorder.close()
-        if viz_enabled:
-            from . import visualiser as vis_mod
-
-            vis_mod.close()
-            _viz_push = None
 
 
 class _CameraCaptureWorker:
@@ -241,6 +198,8 @@ def _parse_webcam_device(device: str | None) -> int | str:
 
 
 def _validate_args(args: argparse.Namespace) -> None:
+    if args.web and not 1 <= args.web_port <= 65535:
+        raise ValueError("--web-port must be between 1 and 65535")
     if args.camera and args.video != "disabled":
         raise ValueError("--camera cannot be combined with --video")
 
@@ -312,21 +271,8 @@ def build_parser() -> argparse.ArgumentParser:
             "or pass a file path/directory."
         ),
     )
-    parser.add_argument(
-        "--viz",
-        action="store_true",
-        help="Launch Rerun 3D viewer for real-time tracking visualisation",
-    )
-    parser.add_argument(
-        "--viz-connect",
-        action="store_true",
-        help="Connect to an already-running Rerun viewer instead of spawning one",
-    )
-    parser.add_argument(
-        "--viz-no-follow",
-        action="store_true",
-        help="Disable automatic Rerun view tracking of the current tracking-signal center",
-    )
+    parser.add_argument("--web", action="store_true", help="Serve the PC tracking viewer on localhost")
+    parser.add_argument("--web-port", type=int, default=8765, help="Local HTTP port for the web viewer")
     parser.add_argument("-v", "--verbose", action="store_true")
     return parser
 

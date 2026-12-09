@@ -34,6 +34,7 @@ class FakeRuntime:
 
     def status(self):
         return SimpleNamespace(
+            tracking_transport=None,
             connected=self._connected,
             device_sn=self._device_sn,
             video_enabled=self._video_enabled,

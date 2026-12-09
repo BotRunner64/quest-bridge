@@ -33,6 +33,7 @@ class QuestBridgeStats:
     video_enabled: bool
     video_running: bool
     video_source: str | None
+    tracking_transport: str | None = None
 
 
 class QuestBridge:
@@ -175,6 +176,7 @@ class QuestBridge:
             video_enabled=self.video_enabled if status is None else status.video_enabled,
             video_running=False if status is None else status.video_running,
             video_source=self.video if status is None else status.video_source,
+            tracking_transport=status.tracking_transport if status else None,
         )
 
     def _run_thread(self) -> None:

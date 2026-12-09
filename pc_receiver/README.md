@@ -3,10 +3,12 @@
 Install the wheel from the project's GitHub release or run `python -m pip install -e ./pc_receiver` in the source checkout. The CLI and Python API accept TCP control and UDP tracking on the same port (63901 by default). Wireless v0.2 clients negotiate a session token over TCP. Each UDP datagram is at most 1200 bytes and carries a 16-byte token, little-endian uint32 sequence, zero-based uint8 fragment index, uint8 fragment count and part of a raw DEFLATE stream containing one UTF-8 JSON pose snapshot. Only complete, newer snapshots reach the SDK. USB loopback and legacy clients send tracking on TCP. Discovery uses UDP port 29888.
 
 ```sh
-quest-bridge-receiver --video test-pattern --viz
+quest-bridge-receiver --video test-pattern --web
 quest-bridge-receiver --record recordings/session.jsonl
 quest-bridge-receiver --help
 ```
+
+Open http://127.0.0.1:8765/ on the receiver PC when using `--web`. Use `--web-port` to choose another local port. The browser pulls the newest pose on each display tick. Pause freezes the view while tracking and recording continue.
 
 The JSONL file starts with recording metadata, followed by one raw tracking payload per line. Lines include a receiver sequence number and a PC wall-clock timestamp.
 

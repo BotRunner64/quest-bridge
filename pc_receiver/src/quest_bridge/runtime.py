@@ -26,6 +26,7 @@ class RuntimeStatus:
     video_enabled: bool
     video_running: bool
     video_source: str | None
+    tracking_transport: str | None = None
 
 
 class QuestBridgeRuntime:
@@ -138,6 +139,7 @@ class QuestBridgeRuntime:
             video_enabled=self._video_enabled,
             video_running=False if webrtc_sender is None else webrtc_sender.is_running,
             video_source=self._video_source,
+            tracking_transport=server.tracking_transport if server else None,
         )
 
     async def set_video_enabled(self, enabled: bool) -> None:

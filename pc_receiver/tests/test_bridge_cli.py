@@ -39,8 +39,6 @@ def test_test_pattern_video_source_is_parsed():
     assert args.video == "test-pattern"
 
 
-def test_visualiser_follow_can_be_disabled():
-    args = build_parser().parse_args(["--viz", "--viz-no-follow"])
-
-    assert args.viz is True
-    assert args.viz_no_follow is True
+def test_web_viewer_port():
+    args = build_parser().parse_args(["--web", "--web-port", "8890"])
+    assert args.web and args.web_port == 8890

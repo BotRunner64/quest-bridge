@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 import types
 
 from quest_bridge import cli
@@ -22,12 +21,6 @@ def _stats(**overrides):
     }
     values.update(overrides)
     return types.SimpleNamespace(**values)
-
-
-def test_visualiser_enabled_when_connecting_existing_viewer():
-    args = cli.build_parser().parse_args(["--viz-connect"])
-
-    assert cli._visualiser_enabled(args) is True
 
 
 def test_camera_device_helpers_parse_webcam_device():
@@ -72,53 +65,6 @@ def test_format_status_handles_missing_frames_and_disabled_video():
     assert "sn=-" in line
     assert "age=n/a" in line
     assert "video=disabled" in line
-
-
-def test_run_starts_visualiser_for_viz_connect(monkeypatch):
-    calls: list[tuple[object, ...]] = []
-
-    fake_visualiser = types.SimpleNamespace(
-        init=lambda *, spawn, connect, follow: calls.append(("init", spawn, connect, follow)),
-        push_frame=lambda data: calls.append(("push", data)),
-        set_connection_state=lambda connected, device_sn: calls.append(
-            ("state", connected, device_sn)
-        ),
-        close=lambda: calls.append(("close",)),
-    )
-
-    class FakeBridge:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-            self._stats = _stats(connected=False, device_sn="")
-
-        def start(self) -> None:
-            calls.append(("bridge_start", self.kwargs["on_raw_tracking"] is not None))
-
-        def close(self) -> None:
-            calls.append(("bridge_close",))
-
-        def stats(self):
-            return self._stats
-
-    async def fake_sleep(_: float) -> None:
-        raise asyncio.CancelledError
-
-    monkeypatch.delitem(sys.modules, "quest_bridge.visualiser", raising=False)
-    monkeypatch.setitem(sys.modules, "quest_bridge.visualiser", fake_visualiser)
-    monkeypatch.setattr(sys.modules["quest_bridge"], "visualiser", fake_visualiser, raising=False)
-    monkeypatch.setattr(cli, "QuestBridge", FakeBridge)
-    monkeypatch.setattr(cli.asyncio, "sleep", fake_sleep)
-
-    args = cli.build_parser().parse_args(
-        ["--viz-connect", "--no-discovery", "--no-print-tracking"]
-    )
-
-    asyncio.run(cli._run(args))
-
-    assert ("init", False, True, True) in calls
-    assert ("bridge_start", True) in calls
-    assert ("bridge_close",) in calls
-    assert ("close",) in calls
 
 
 def test_run_records_raw_tracking_frames(tmp_path, monkeypatch):

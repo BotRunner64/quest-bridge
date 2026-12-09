@@ -1,23 +1,27 @@
 # Quest Bridge
 
-把 Meta Quest 3S 的追踪数据实时传给电脑，并在头显中查看电脑推送的 RGB 视频。Quest 端是 Unity / OpenXR 的 Android 应用，电脑端提供 Python SDK、命令行接收器、JSONL 录制和 Rerun 三维可视化。两端通过局域网自动发现，视频使用 WebRTC。
+把 Meta Quest 3S 的追踪数据实时传给电脑，并在头显中查看电脑推送的 RGB 视频。Quest 端是 Unity / OpenXR 的 Android 应用，电脑端提供 Python SDK、命令行接收器、JSONL 录制和本地浏览器三维追踪视图。两端通过局域网自动发现，视频使用 WebRTC。
 
 v0.2.0 在局域网上使用 UDP 实时传输追踪快照。USB 调试连接和旧版收发端使用 TCP 传输追踪。
 
 ## 在 Quest 3S 上运行
 
 1. 在头显上启用开发者模式。通过 USB 连接电脑，在头显内允许 USB 调试。
-2. 从 [v0.2.0 下载页](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.2.0) 下载 APK 和 Python wheel，在下载目录执行以下命令。
+2. 从 [v0.3.0 下载页](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.3.0) 下载配套的 v0.2.0 APK 和 v0.3.0 Python wheel，在下载目录执行以下命令。
 
    ```sh
    adb devices -l
    adb install -r quest-bridge.apk
-   python -m pip install quest_bridge-0.2.0-py3-none-any.whl
-   quest-bridge-receiver --video test-pattern --viz
+   python -m pip install quest_bridge-0.3.0-py3-none-any.whl
+   quest-bridge-receiver --video test-pattern --web
    ```
 
-3. 让头显与电脑接入同一局域网，从头显应用库的「未知来源」打开 **Quest Bridge**。连接成功后头显面板显示电脑地址，Rerun 显示追踪数据，头显内出现电脑发回的测试图。只接收追踪时运行 `quest-bridge-receiver` 即可。
+3. 让头显与电脑接入同一局域网，从头显应用库的「未知来源」打开 **Quest Bridge**。连接成功后头显面板显示电脑地址，在电脑浏览器打开 http://127.0.0.1:8765/ 查看追踪姿态，头显内出现电脑发回的测试图。只接收追踪时运行 `quest-bridge-receiver` 即可。
 4. 左手柄 **X** 选择头部、手柄、双手或身体，**Y** 切换所选数据的发送。电脑启用视频后，右手柄 **A** 切换预览。要采集手部关节，在头显系统中启用手部追踪，然后放下手柄。
+
+## PC Web Viewer
+
+启动接收器时带上 `--web`，然后在本机打开 [空间追踪](http://127.0.0.1:8765/)。页面自带离线资源，`--web-port` 可更改浏览器服务端口。拖动旋转、Shift 拖动平移、滚轮缩放，可切正面和俯视或归中。图层可分别显示头显朝向、手柄指向、手部与身体关节。暂停只冻结预览，接收和录制继续进行。数据面板显示接收帧率、距最新帧的时间和近期收帧间隔。
 
 ## 可用信号
 
