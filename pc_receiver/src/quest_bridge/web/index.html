@@ -3,104 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f5f2" />
-    <title>Quest Bridge · 空间追踪</title>
+    <meta name="theme-color" content="#f2f2f4" />
+    <title>Quest Bridge</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/viewer.css" />
     <script type="module" src="/viewer.js"></script>
   </head>
   <body>
-    <header>
-      <div class="top">
-        <div class="brand">
-          <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span
-          >Quest Bridge
-        </div>
-        <span class="divider"></span><span class="product">Web Viewer</span>
-        <div class="connection">
-          <b id="stateDot"></b><span id="status" role="status">连接接收器…</span
-          ><span id="transport" hidden></span>
-        </div>
-      </div>
-    </header>
-    <main>
-      <div class="title">
-        <div><h1>空间追踪</h1></div>
-        <button id="pause" disabled>
-          <span id="pauseIcon" aria-hidden="true">Ⅱ</span
-          ><span id="pauseLabel">暂停画面</span>
-        </button>
-      </div>
-      <div class="workspace">
-        <section class="stage" aria-label="三维追踪视图">
-          <canvas
-            id="scene"
-            tabindex="0"
-            aria-label="三维追踪空间，拖动或使用方向键旋转，滚轮或加减键缩放"
-          ></canvas>
-          <div class="stageTop">
-            <span class="viewport"><i></i>空间视图</span>
-            <div class="views" aria-label="观察角度">
-              <button data-view="orbit" aria-pressed="true">透视</button
-              ><button data-view="front" aria-pressed="false">正面</button
-              ><button data-view="top" aria-pressed="false">俯视</button>
-            </div>
-          </div>
-          <div id="empty">
-            <span class="empty-icon">◎</span
-            ><strong id="emptyTitle">等待追踪数据</strong
-            ><small id="emptyNote">请在头显中打开 Quest Bridge</small>
-          </div>
-          <div class="stageFoot">
-            <span>拖动旋转 <i></i> Shift 拖动平移 <i></i> 滚轮缩放</span
-            ><button id="center" title="将追踪对象移到画面中心">
-              <span aria-hidden="true">⊙</span> 视图归中
-            </button>
-          </div>
-        </section>
-        <aside>
-          <section class="card">
-            <div class="cardHead">
-              <h2>追踪图层</h2>
-              <span class="count" id="active">0 / 4</span>
-            </div>
-            <div id="layers"></div>
-          </section>
-          <section class="card metrics">
-            <div class="cardHead">
-              <h2>数据流</h2>
-              <span id="streamDot" class="streamDot"></span>
-            </div>
-            <div class="measure">
-              <div>
-                <label>接收帧率</label><strong id="hz">—</strong
-                ><small>Hz</small>
-              </div>
-              <div>
-                <label>最新帧龄</label><strong id="age">—</strong
-                ><small>ms</small>
-              </div>
-            </div>
-            <div class="plotTitle">
-              <span>收帧间隔</span><span id="peak">—</span>
-            </div>
-            <canvas id="chart" aria-label="近期收帧间隔图"></canvas>
-          </section>
-        </aside>
-      </div>
-      <section class="pose">
-        <div class="poseTitle">
-          <span class="axisLogo">⌖</span>
-          <h2>头显位置</h2>
-          <span class="unit">m</span>
-        </div>
-        <div class="xyz">
-          <span><b>X</b><output id="x">—</output></span
-          ><span><b>Y</b><output id="y">—</output></span
-          ><span><b>Z</b><output id="z">—</output></span>
-        </div>
-        <span class="coordinate">OpenXR <i></i> 右手坐标系</span>
-      </section>
-    </main>
+    <canvas
+      id="scene"
+      tabindex="0"
+      aria-label="追踪视图，视角自动跟随人物。拖动旋转，滚轮缩放，双击复位"
+    ></canvas>
+    <div id="status" role="status">
+      <i></i><span id="label">正在连接…</span><canvas id="gaps" aria-hidden="true"></canvas>
+    </div>
   </body>
 </html>

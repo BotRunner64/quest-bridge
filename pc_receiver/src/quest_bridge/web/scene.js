@@ -1,11 +1,18 @@
-// Project OpenXR metres into a movable camera. All meshes originate in measured poses.
+// Draws OpenXR poses (metres, floor at y = 0) as a classic motion-capture skeleton.
+// The camera follows the person and keeps the whole figure in frame.
+// Colour marks side: blue for left, orange for right, graphite for the centre line.
 const TAU = Math.PI * 2;
-const colors = {
-  head: "#ff9f71",
-  body: "#72dac0",
-  hands: "#edd579",
-  controllers: "#9dc1ff",
-};
+const INK = [29, 29, 31],
+  CENTRE = [72, 72, 74],
+  SIDES = [
+    [37, 99, 235],
+    [234, 122, 12],
+  ];
+// 24-joint SMPL order: which side each joint belongs to (-1 centre, 0 left, 1 right).
+const JOINT_SIDE = [-1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, 0, 1, 0, 1, 0, 1];
+const HEAD_JOINT = 15,
+  HEAD_RADIUS = 0.09;
+const DEFAULT_VIEW = { yaw: 2.55, pitch: 0.22 };
 const handBones = [
   [0, 1],
   ...[
@@ -16,6 +23,20 @@ const handBones = [
     [21, 22, 23, 24, 25],
   ].flatMap((chain) => chain.map((joint, i) => [i ? chain[i - 1] : 1, joint])),
 ];
+
+const css = (rgb, a = 1) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+const shade = (rgb, k) => rgb.map((v) => Math.round(Math.min(255, v * k)));
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const addv = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function normalize(a) {
+  const n = Math.hypot(...a) || 1;
+  return scale(a, 1 / n);
+}
+
+const LIGHT = normalize([0.35, 0.85, 0.45]);
 
 function transform(pose, v) {
   const [x, y, z, qx, qy, qz, qw] = pose,
@@ -31,20 +52,22 @@ function transform(pose, v) {
 }
 
 export class Stage {
-  constructor(canvas, onOrbit) {
+  constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.onOrbit = onOrbit;
-    this.target = [0, 0.9, 0];
-    this.distance = 3.9;
-    this.view("orbit");
-    this.layers = { head: true, body: true, hands: true, controllers: true };
     this.parents = [];
+    this.data = null;
+    this.yaw = DEFAULT_VIEW.yaw;
+    this.pitch = DEFAULT_VIEW.pitch;
+    this.zoomBias = 1;
+    // Smoothed framing: where the camera looks and how big the person is.
+    this.target = [0, 0.9, 0];
+    this.radius = 1;
     this.framed = false;
+    this.lastTime = null;
     this.dirty = true;
-    new ResizeObserver(() => {
-      this.dirty = true;
-    }).observe(canvas);
+    new ResizeObserver(() => (this.dirty = true)).observe(canvas);
+
     let pointer = null;
     canvas.onpointerdown = (e) => {
       pointer = [e.clientX, e.clientY];
@@ -52,28 +75,11 @@ export class Stage {
     };
     canvas.onpointermove = (e) => {
       if (!pointer) return;
-      const dx = e.clientX - pointer[0],
-        dy = e.clientY - pointer[1];
-      if (e.shiftKey) {
-        const scale =
-          this.distance /
-          Math.min(canvas.clientHeight * 1.35, canvas.clientWidth * 1.2);
-        this.target[0] +=
-          scale *
-          (-dx * Math.cos(this.yaw) -
-            dy * Math.sin(this.yaw) * Math.sin(this.pitch));
-        this.target[1] += scale * dy * Math.cos(this.pitch);
-        this.target[2] +=
-          scale *
-          (dx * Math.sin(this.yaw) -
-            dy * Math.cos(this.yaw) * Math.sin(this.pitch));
-        this.dirty = true;
-      } else this.rotate(dx * 0.009, dy * 0.007);
+      this.rotate((e.clientX - pointer[0]) * 0.008, (e.clientY - pointer[1]) * 0.006);
       pointer = [e.clientX, e.clientY];
     };
-    canvas.onlostpointercapture = () => {
-      pointer = null;
-    };
+    canvas.onlostpointercapture = () => (pointer = null);
+    canvas.ondblclick = () => this.reset();
     canvas.onwheel = (e) => {
       e.preventDefault();
       this.zoom(Math.exp(Math.max(-2, Math.min(2, e.deltaY * 0.001))));
@@ -85,64 +91,74 @@ export class Stage {
         ArrowUp: [0, -0.1],
         ArrowDown: [0, 0.1],
       };
-      if (moves[e.key]) {
-        e.preventDefault();
-        this.rotate(...moves[e.key]);
-      } else if (e.key === "+" || e.key === "=") this.zoom(0.88);
+      if (moves[e.key]) this.rotate(...moves[e.key]);
+      else if (e.key === "+" || e.key === "=") this.zoom(0.88);
       else if (e.key === "-") this.zoom(1.12);
-      else if (e.key === "Home") {
-        e.preventDefault();
-        this.center();
-      }
+      else if (e.key === "Home") this.reset();
+      else return;
+      e.preventDefault();
     };
   }
-  view(name) {
-    this.yaw = name === "orbit" ? 2.55 : Math.PI;
-    this.pitch = name === "top" ? 1.565 : name === "front" ? 0 : 0.19;
-    this.dirty = true;
-  }
+
   rotate(x, y) {
     this.yaw -= x;
-    this.pitch = Math.max(-1.45, Math.min(1.565, this.pitch + y));
-    this.onOrbit();
+    this.pitch = Math.max(-0.15, Math.min(1.5, this.pitch + y));
     this.dirty = true;
   }
+
   zoom(factor) {
-    this.distance = Math.max(0.28, Math.min(18, this.distance * factor));
+    this.zoomBias = Math.max(0.35, Math.min(4, this.zoomBias * factor));
     this.dirty = true;
   }
+
+  reset() {
+    Object.assign(this, DEFAULT_VIEW, { zoomBias: 1 });
+    this.dirty = true;
+  }
+
   update(data) {
-    const bodyAppeared =
-      data?.body.some(Boolean) && !this.data?.body.some(Boolean);
+    if (!data && !this.data) return;
     this.data = data;
-    this.dirty = true;
     if (!data) this.framed = false;
-    else if (!this.framed || bodyAppeared) this.center();
+    this.dirty = true;
   }
-  center() {
+
+  // Bounding sphere of everything tracked, with the floor under the feet included.
+  bounds() {
     const d = this.data;
-    if (!d) return;
-    const points = [
-      d.head,
-      ...d.body,
-      ...d.hands.flat(),
-      ...d.controllers,
-    ].filter(Boolean);
-    if (!points.length) return;
+    const points = d ? [d.head, ...d.body, ...d.hands.flat(), ...d.controllers].filter(Boolean) : [];
+    if (!points.length) return null;
     const lo = [0, 1, 2].map((k) => Math.min(...points.map((p) => p[k])));
     const hi = [0, 1, 2].map((k) => Math.max(...points.map((p) => p[k])));
-    this.target = lo.map((v, i) => (v + hi[i]) / 2);
-    const aspect =
-      this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
-    this.distance = Math.max(
-      1.05,
-      (hi[1] - lo[1]) * 2.25,
-      (Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) * 1.85) / Math.min(1, aspect),
-    );
-    this.framed = true;
+    lo[1] = Math.min(lo[1], 0);
+    hi[1] += 0.1; // the head sphere reaches above the headset origin
+    const centre = scale(addv(lo, hi), 0.5);
+    // Tight sphere around the points and the floor spot under the figure.
+    const floor = [centre[0], 0, centre[2]];
+    const reach = Math.max(...[...points, floor].map((p) => Math.hypot(...sub(p.slice(0, 3), centre))));
+    return { centre, radius: Math.max(0.4, reach + 0.1) };
+  }
+
+  follow(now) {
+    const dt = this.lastTime == null ? 0 : Math.min(0.1, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    const b = this.bounds();
+    if (!b) return;
+    if (!this.framed) {
+      this.target = b.centre;
+      this.radius = b.radius;
+      this.framed = true;
+      return;
+    }
+    const ease = (rate) => 1 - Math.exp(-dt * rate);
+    this.target = addv(this.target, scale(sub(b.centre, this.target), ease(5)));
+    // Grow quickly so limbs never leave the frame; shrink slowly so it does not pump.
+    this.radius += (b.radius - this.radius) * ease(b.radius > this.radius ? 8 : 1.2);
     this.dirty = true;
   }
-  draw() {
+
+  draw(now = performance.now()) {
+    this.follow(now);
     if (!this.dirty) return;
     this.dirty = false;
     const c = this.ctx,
@@ -151,237 +167,257 @@ export class Stage {
       h = canvas.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (
-      canvas.width !== Math.round(w * dpr) ||
-      canvas.height !== Math.round(h * dpr)
-    ) {
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
+    c.lineCap = c.lineJoin = "round";
+
+    // Fit the bounding sphere inside the view, leaving room for the status capsule.
+    const f = Math.min(h * 1.3, w * 1.15),
+      cx = w / 2,
+      cyScreen = (h - 80) / 2,
+      half = 0.94 * Math.min(w / 2, cyScreen - 12),
+      eye = this.radius * Math.sqrt(1 + (f / half) ** 2) * this.zoomBias;
     const sy = Math.sin(this.yaw),
       cy = Math.cos(this.yaw),
       sp = Math.sin(this.pitch),
-      cp = Math.cos(this.pitch);
-    const scale = Math.min(h * 1.35, w * 1.2),
-      eye = this.distance;
+      cp = Math.cos(this.pitch),
+      [tx, ty, tz] = this.target,
+      viewDir = [sy * cp, sp, cy * cp],
+      camera = addv(this.target, scale(viewDir, eye));
     const project = (p) => {
-      const x = p[0] - this.target[0],
-        y = p[1] - this.target[1],
-        z = p[2] - this.target[2];
-      const depth = eye - (x * sy * cp + y * sp + z * cy * cp);
-      if (depth < 0.06) return null;
+      const x = p[0] - tx,
+        y = p[1] - ty,
+        z = p[2] - tz;
+      const depth = eye - (x * viewDir[0] + y * viewDir[1] + z * viewDir[2]);
+      if (depth < 0.05) return null;
       return {
-        x: w * 0.5 + (scale * (x * cy - z * sy)) / depth,
-        y: h * 0.51 - (scale * (y * cp - (x * sy + z * cy) * sp)) / depth,
-        k: scale / depth,
+        x: cx + (f * (x * cy - z * sy)) / depth,
+        y: cyScreen - (f * (y * cp - (x * sy + z * cy) * sp)) / depth,
+        k: f / depth,
         z: depth,
       };
     };
-    function stroke(a, b, color, width, dash = []) {
-      if (!a || !b) return;
-      c.beginPath();
-      c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
-      c.lineWidth = width;
-      c.strokeStyle = color;
-      c.setLineDash(dash);
-      c.stroke();
-      c.setLineDash([]);
-    }
-    // Split floor lines near the camera so the near clipping plane stays clean.
-    const gx = Math.floor(this.target[0]),
-      gz = Math.floor(this.target[2]),
-      r = 5;
-    for (let i = -r * 2; i <= r * 2; i++) {
-      for (let j = -r; j < r; j++) {
-        const t = i * 0.5,
-          color = i % 2 === 0 ? "#82a89c38" : "#82a89c1b";
-        stroke(
-          project([gx + t, 0, gz + j]),
-          project([gx + t, 0, gz + j + 1]),
-          color,
-          0.8,
-        );
-        stroke(
-          project([gx + j, 0, gz + t]),
-          project([gx + j + 1, 0, gz + t]),
-          color,
-          0.8,
-        );
-      }
-    }
-    const d = this.data,
-      queue = [];
-    const add = (z, paint) => queue.push({ z, paint });
-    function bone(a, b, color, radius, outlined = false) {
-      if (!a || !b) return;
+
+    // Floor: a 0.5 m grid that fades out radially, batched by opacity.
+    const R = Math.max(3, this.radius * 3),
+      gx = Math.round(tx * 2) / 2,
+      gz = Math.round(tz * 2) / 2,
+      buckets = Array.from({ length: 6 }, () => []);
+    const segment = (a, b) => {
+      const fade = 1 - Math.hypot((a[0] + b[0]) / 2 - tx, (a[2] + b[2]) / 2 - tz) / R;
+      if (fade <= 0) return;
       const p = project(a),
         q = project(b);
-      if (!p || !q) return;
-      add((p.z + q.z) / 2, () => {
-        const width = Math.max(1, (p.k + q.k) * radius);
-        c.lineCap = "round";
-        if (outlined) stroke(p, q, "#193734", width + 2);
-        stroke(p, q, color, width);
-      });
+      if (p && q) buckets[Math.min(5, Math.floor(fade * fade * 6))].push(p, q);
+    };
+    const span = Math.ceil(R * 2) / 2;
+    for (let i = -span; i <= span; i += 0.5)
+      for (let j = -span; j < span; j += 0.25) {
+        segment([gx + i, 0, gz + j], [gx + i, 0, gz + j + 0.25]);
+        segment([gx + j, 0, gz + i], [gx + j + 0.25, 0, gz + i]);
+      }
+    c.lineWidth = 1;
+    buckets.forEach((pts, level) => {
+      if (!pts.length) return;
+      c.beginPath();
+      for (let i = 0; i < pts.length; i += 2) {
+        c.moveTo(pts[i].x, pts[i].y);
+        c.lineTo(pts[i + 1].x, pts[i + 1].y);
+      }
+      c.strokeStyle = css(INK, 0.02 + level * 0.02);
+      c.stroke();
+    });
+
+    const d = this.data;
+    if (!d) return;
+    const b = d.body;
+    const headCentre = d.head ? transform(d.head, [0, 0.01, 0.07]) : b[HEAD_JOINT];
+
+    // A soft contact shadow under the figure.
+    c.save();
+    c.filter = "blur(8px)";
+    c.beginPath();
+    for (const [p, r] of [
+      ...b.filter(Boolean).map((p) => [p, 0.07]),
+      ...d.controllers.filter(Boolean).map((p) => [p, 0.04]),
+      ...d.hands.map((hand) => hand[0]).filter(Boolean).map((p) => [p, 0.04]),
+      ...(headCentre ? [[headCentre, 0.1]] : []),
+    ]) {
+      const ring = Array.from({ length: 20 }, (_, i) =>
+        project([p[0] + r * Math.cos((TAU * i) / 20), 0, p[2] + r * Math.sin((TAU * i) / 20)]),
+      );
+      if (ring.some((v) => !v)) continue;
+      ring.forEach((v, i) => (i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)));
+      c.closePath();
     }
-    function joint(v, color, radius) {
-      if (!v) return;
-      const p = project(v);
-      if (!p) return;
-      add(p.z - 0.003, () => {
-        c.beginPath();
-        c.arc(p.x, p.y, Math.max(1.5, p.k * radius), 0, TAU);
-        c.fillStyle = color;
-        c.fill();
-        c.lineWidth = 1;
-        c.strokeStyle = "#243d3d";
-        c.stroke();
-      });
-    }
-    function face(verts, color, edge) {
-      const pts = verts.map(project);
+    c.fillStyle = css(INK, 0.08);
+    c.fill("nonzero");
+    c.restore();
+
+    const queue = [];
+    const add = (z, paint) => queue.push({ z, paint });
+    // A flat-shaded 3D triangle, culled when it faces away from the camera.
+    const face = (a, bb, cc, rgb) => {
+      const n = normalize(cross(sub(bb, a), sub(cc, a)));
+      const mid = scale(addv(addv(a, bb), cc), 1 / 3);
+      if (dot(n, sub(camera, mid)) <= 0) return;
+      const pts = [a, bb, cc].map(project);
       if (pts.some((v) => !v)) return;
-      add(pts.reduce((z, v) => z + v.z, 0) / pts.length, () => {
+      const color = css(shade(rgb, 0.72 + 0.42 * Math.max(0, dot(n, LIGHT))));
+      add((pts[0].z + pts[1].z + pts[2].z) / 3, () => {
         c.beginPath();
-        pts.forEach((v, i) => (i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)));
+        c.moveTo(pts[0].x, pts[0].y);
+        c.lineTo(pts[1].x, pts[1].y);
+        c.lineTo(pts[2].x, pts[2].y);
         c.closePath();
         c.fillStyle = color;
+        c.strokeStyle = color;
+        c.lineWidth = 0.6;
         c.fill();
-        if (edge) {
-          c.strokeStyle = edge;
-          c.lineWidth = 1;
+        c.stroke();
+      });
+    };
+    // Octahedral bone: wide just past the parent joint, tapering to the child.
+    const bone = (from, to, rgb, maxWidth = 0.032) => {
+      if (!from || !to) return;
+      const axis = sub(to, from),
+        length = Math.hypot(...axis);
+      if (length < 1e-4) return;
+      const u = scale(axis, 1 / length),
+        helper = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0],
+        e1 = normalize(cross(u, helper)),
+        e2 = cross(u, e1),
+        r = Math.max(0.008, Math.min(maxWidth, length * 0.13)),
+        base = addv(from, scale(axis, 0.18));
+      const ring = [e1, e2, scale(e1, -1), scale(e2, -1)].map((e) => addv(base, scale(e, r)));
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        face(from, ring[j], ring[i], rgb);
+        face(to, ring[i], ring[j], rgb);
+      }
+    };
+    const ball = (centre, radius, rgb, ring) => {
+      const p = centre && project(centre);
+      if (!p) return;
+      add(p.z - radius, () => {
+        const r = Math.max(2, p.k * radius),
+          g = c.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
+        g.addColorStop(0, css(shade(rgb, 1.35)));
+        g.addColorStop(1, css(rgb));
+        c.beginPath();
+        c.arc(p.x, p.y, r, 0, TAU);
+        c.fillStyle = g;
+        c.fill();
+        if (ring) {
+          c.lineWidth = Math.max(1, r * 0.24);
+          c.strokeStyle = css(ring);
           c.stroke();
         }
       });
-    }
-    function sideLabel(position, side, color) {
-      if (!position) return;
-      const p = project(position);
-      if (!p) return;
-      add(p.z - 0.06, () => {
-        c.font = "bold 10px monospace";
-        c.fillStyle = color;
-        c.fillText(side === 0 ? "L" : "R", p.x + 9, p.y - 9);
+    };
+    const polygon = (verts, fill) => {
+      const pts = verts.map(project);
+      if (pts.some((v) => !v)) return;
+      add(pts.reduce((z, v) => z + v.z, 0) / pts.length - 0.005, () => {
+        c.beginPath();
+        pts.forEach((v, i) => (i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)));
+        c.closePath();
+        c.fillStyle = fill;
+        c.fill();
       });
-    }
-    function device(pose, type, input, side) {
-      if (!pose) return;
-      const head = type === "head",
-        color = colors[type],
-        v = (p) => transform(pose, p);
-      const rx = head ? 0.105 : 0.033,
-        ry = head ? 0.05 : 0.027,
-        depth = head ? 0.046 : 0.034;
-      // Rounded, bevelled visor and controller face, oriented by the actual quaternion.
+    };
+    const line = (a, bb, rgb, widthPx) => {
+      const p = a && project(a),
+        q = bb && project(bb);
+      if (!p || !q) return;
+      add((p.z + q.z) / 2, () => {
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(q.x, q.y);
+        c.lineWidth = widthPx;
+        c.strokeStyle = css(rgb);
+        c.stroke();
+      });
+    };
+    const ray = (pose, from, length, rgb) => {
+      const p = project(transform(pose, [0, 0, -from])),
+        q = project(transform(pose, [0, 0, -length]));
+      if (!p || !q) return;
+      add((p.z + q.z) / 2, () => {
+        const g = c.createLinearGradient(p.x, p.y, q.x, q.y);
+        g.addColorStop(0, css(rgb, 0.6));
+        g.addColorStop(1, css(rgb, 0));
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(q.x, q.y);
+        c.lineWidth = 1.5;
+        c.strokeStyle = g;
+        c.stroke();
+      });
+    };
+    // A rounded slab oriented by the device quaternion: visor or controller face.
+    const slab = (pose, rx, ry, depth, front, side) => {
       const ring = (z, s) =>
-        Array.from({ length: 20 }, (_, i) => {
-          const a = (TAU * i) / 20,
+        Array.from({ length: 24 }, (_, i) => {
+          const a = (TAU * i) / 24,
             x = Math.cos(a),
             y = Math.sin(a);
-          return v([
-            rx * s * Math.sign(x) * Math.abs(x) ** 0.55,
-            ry * s * Math.sign(y) * Math.abs(y) ** 0.55,
+          return transform(pose, [
+            rx * s * Math.sign(x) * Math.abs(x) ** 0.5,
+            ry * s * Math.sign(y) * Math.abs(y) ** 0.5,
             z,
           ]);
         });
-      const front = ring(-depth, 0.91),
-        mid = ring(-depth * 0.6, 1),
-        back = ring(depth, 0.86);
-      for (let i = 0; i < front.length; i++) {
-        const j = (i + 1) % front.length;
-        face([back[i], back[j], mid[j], mid[i]], head ? "#c58462" : "#718bac");
-        face([mid[i], mid[j], front[j], front[i]], color);
+      const near = ring(-depth, 1),
+        far = ring(depth, 0.92);
+      for (let i = 0; i < near.length; i++) {
+        const j = (i + 1) % near.length;
+        polygon([far[i], far[j], near[j], near[i]], side);
       }
-      face(back, head ? "#694b3c" : "#596e88");
-      face(front, head ? "#ffe0cc" : "#d4e3ff", color);
-      if (head) {
-        for (const side of [-1, 1]) {
-          const a = v([side * 0.055, 0.006, -depth - 0.002]);
-          joint(a, "#714e3e", 0.009);
-          joint(v([side * 0.073, -0.011, -depth - 0.002]), "#9b6e56", 0.006);
-        }
-      } else {
-        const pressed =
-          input.pressed.length ||
-          input.axis.trigger > 0.1 ||
-          input.axis.grip > 0.1;
-        bone(
-          v([0, -0.01, 0.005]),
-          v([0, -0.084, 0.044]),
-          pressed ? "#ffe099" : color,
-          0.018,
-          true,
-        );
-        joint(
-          v([input.axis.x * 0.012, input.axis.y * 0.012, -depth - 0.001]),
-          pressed ? "#b7712d" : "#354d67",
-          0.008,
-        );
-        sideLabel(pose, side, color);
-      }
-      const tip = v([0, 0, head ? -0.35 : -0.27]),
-        p = project(v([0, 0, -depth])),
-        q = project(tip);
-      if (p && q) add((p.z + q.z) / 2, () => stroke(p, q, color, 1.6, [4, 4]));
-      joint(tip, color, 0.005);
+      polygon(near, front);
+    };
+    const sideColor = (side) => (side < 0 ? CENTRE : SIDES[side]);
+
+    // Skeleton: octahedral bones coloured by side, white joint balls ringed in the same colour.
+    b.forEach((p, i) => {
+      const parent = this.parents[i];
+      if (parent >= 0 && i !== HEAD_JOINT) bone(b[parent], p, sideColor(JOINT_SIDE[i]));
+    });
+    if (b[12] && headCentre) bone(b[12], headCentre, CENTRE, 0.025);
+    b.forEach((p, i) => {
+      if (p && i !== HEAD_JOINT) ball(p, 0.022, [245, 245, 247], sideColor(JOINT_SIDE[i]));
+    });
+
+    // Head: a sphere wearing the headset visor, with a gaze ray.
+    if (headCentre) ball(headCentre, HEAD_RADIUS, [210, 210, 215]);
+    if (d.head) {
+      slab(d.head, 0.092, 0.047, 0.035, css([44, 44, 46]), css([99, 99, 102]));
+      ray(d.head, 0.04, 0.6, INK);
     }
-    if (d) {
-      if (this.layers.body) {
-        const b = d.body;
-        // The shoulder and hip quadrilateral reads as a torso even in a seated pose.
-        if ([16, 17, 1, 2].every((i) => b[i])) {
-          face([b[16], b[17], b[2], b[1]], "#478b7e88", "#76cdb28a");
-          if (b[9]) face([b[16], b[17], b[9]], "#86d1b65c");
-        }
-        const limbRadii = {
-          4: 0.032,
-          5: 0.032,
-          7: 0.022,
-          8: 0.022,
-          18: 0.018,
-          19: 0.018,
-          20: 0.013,
-          21: 0.013,
-        };
-        b.forEach((p, i) => {
-          const parent = this.parents[i];
-          if (parent >= 0) {
-            if (limbRadii[i]) bone(b[parent], p, "#559c8d", limbRadii[i], true);
-            bone(b[parent], p, colors.body, 0.007, !limbRadii[i]);
-          }
-          joint(p, "#aee9d8", 0.014);
-        });
-      }
-      if (this.layers.hands)
-        d.hands.forEach((hand, side) => {
-          handBones.forEach(([a, b]) =>
-            bone(hand[a], hand[b], colors.hands, 0.0045),
-          );
-          hand.forEach((p) => joint(p, "#fff1af", 0.0048));
-          sideLabel(hand[1] || hand[0], side, colors.hands);
-        });
-      if (this.layers.controllers)
-        d.controllers.forEach((p, i) =>
-          device(p, "controllers", d.inputs[i], i),
-        );
-      if (this.layers.head) device(d.head, "head");
-    }
-    queue.sort((a, b) => b.z - a.z).forEach((o) => o.paint());
-    // Orientation compass follows the camera even when no hardware is connected.
-    const base = { x: 52, y: h - 71 };
-    for (const [dx, dy, label, color] of [
-      [cy, sy * sp, "X", "#f2a88a"],
-      [0, -cp, "Y", "#8fd6b2"],
-      [-sy, cy * sp, "Z", "#94c6df"],
-    ]) {
-      const end = { x: base.x + dx * 23, y: base.y + dy * 23 };
-      stroke(base, end, color, 1.5);
-      c.fillStyle = color;
-      c.font = "10px monospace";
-      c.fillText(label, end.x - 3, end.y - 4);
-    }
+
+    // Hands: thin bones with joint dots, coloured by side.
+    d.hands.forEach((hand, side) => {
+      const rgb = SIDES[side];
+      handBones.forEach(([i, j]) => {
+        const p = hand[i] && project(hand[i]);
+        line(hand[i], hand[j], rgb, Math.max(1.5, p ? p.k * 0.007 : 1.5));
+      });
+      hand.forEach((p) => p && ball(p, 0.0055, rgb));
+    });
+
+    // Controllers: a small coloured face with a handle and a fading aim ray.
+    d.controllers.forEach((pose, side) => {
+      if (!pose) return;
+      const rgb = SIDES[side];
+      slab(pose, 0.032, 0.026, 0.016, css(rgb), css(shade(rgb, 0.75)));
+      bone(transform(pose, [0, -0.005, 0.005]), transform(pose, [0, -0.08, 0.045]), rgb, 0.018);
+      ray(pose, 0.02, 0.32, rgb);
+    });
+
+    queue.sort((p, q) => q.z - p.z).forEach((o) => o.paint());
   }
 }

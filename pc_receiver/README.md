@@ -8,7 +8,7 @@ quest-bridge-receiver --record recordings/session.jsonl
 quest-bridge-receiver --help
 ```
 
-Open http://127.0.0.1:8765/ on the receiver PC when using `--web`. Use `--web-port` to choose another local port. The browser pulls the newest pose on each display tick. Pause freezes the view while tracking and recording continue.
+Open http://127.0.0.1:8765/ on the receiver PC when using `--web`. Use `--web-port` to choose another local port. The browser pulls the newest pose on each display tick. The body is drawn as a motion-capture skeleton, left side blue, right side orange, centre line graphite. The camera follows the person and keeps the whole body in frame; drag to rotate, scroll to zoom, double-click to reset the view. The status capsule shows the receive rate and recent frame intervals, marking gaps over 40 ms in red.
 
 The JSONL file starts with recording metadata, followed by one raw tracking payload per line. Lines include a receiver sequence number and a PC wall-clock timestamp.
 

@@ -27,8 +27,6 @@ def _scene(frame: QuestFrame) -> dict:
     return {
         "head": pose(frame.head),
         "controllers": [pose(device.pose) for device in controllers],
-        "inputs": [{"axis": device.axis, "pressed": [key for key, on in device.buttons.items() if on]}
-                   for device in controllers],
         "hands": [joints(frame.left_hand), joints(frame.right_hand)],
         "body": joints(frame.body),
     }
@@ -80,8 +78,7 @@ async def start_viewer(bridge: QuestBridge, port: int) -> web.AppRunner:
                     recent = bridge.recent_frames() if live else ()
                     gaps = [round((b.receive_time_s - a.receive_time_s) * 1000, 1)
                             for a, b in zip(recent, recent[1:])]
-                    update["metrics"] = {"hz": round(stats.fps, 1) if live else None,
-                                         "gaps": gaps, "age": round(age * 1000) if live else None}
+                    update["metrics"] = {"hz": round(stats.fps, 1) if live else None, "gaps": gaps}
                     next_metrics = now + 0.25
                 await ws.send_json(update)
         except (ConnectionError, asyncio.TimeoutError):
