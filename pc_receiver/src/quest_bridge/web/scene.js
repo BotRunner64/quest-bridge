@@ -1,12 +1,14 @@
-// Draws OpenXR poses (metres, floor at y = 0) as a classic motion-capture skeleton.
+import { createModel } from "./models.js";
+
+// Draws OpenXR poses (metres, floor at y = 0) as a mannequin or motion-capture skeleton.
 // The camera follows the person and keeps the whole figure in frame.
 // Colour marks side: blue for left, orange for right, graphite for the centre line.
 const TAU = Math.PI * 2;
-const INK = [29, 29, 31],
-  CENTRE = [72, 72, 74],
+const INK = [43, 51, 59],
+  CENTRE = [74, 84, 95],
   SIDES = [
-    [37, 99, 235],
-    [234, 122, 12],
+    [44, 105, 163],
+    [197, 103, 46],
   ];
 // 24-joint SMPL order: which side each joint belongs to (-1 centre, 0 left, 1 right).
 const JOINT_SIDE = [-1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, -1, 0, 1, 0, 1, 0, 1, 0, 1];
@@ -29,14 +31,6 @@ const shade = (rgb, k) => rgb.map((v) => Math.round(Math.min(255, v * k)));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const addv = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-function normalize(a) {
-  const n = Math.hypot(...a) || 1;
-  return scale(a, 1 / n);
-}
-
-const LIGHT = normalize([0.35, 0.85, 0.45]);
 
 function transform(pose, v) {
   const [x, y, z, qx, qy, qz, qw] = pose,
@@ -52,9 +46,10 @@ function transform(pose, v) {
 }
 
 export class Stage {
-  constructor(canvas) {
+  constructor(canvas, model) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.model = createModel(model, canvas);
     this.parents = [];
     this.data = null;
     this.yaw = DEFAULT_VIEW.yaw;
@@ -117,6 +112,8 @@ export class Stage {
   }
 
   update(data) {
+    if (data && !data.head && !data.body.some(Boolean) && !data.controllers.some(Boolean) &&
+        !data.hands.some((hand) => hand.some(Boolean))) data = null;
     if (!data && !this.data) return;
     this.data = data;
     if (!data) this.framed = false;
@@ -173,21 +170,23 @@ export class Stage {
     }
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
+    const d = this.data;
+    if (this.model) this.model.canvas.hidden = !d;
+    if (!d) return;
     c.lineCap = c.lineJoin = "round";
 
-    // Fit the bounding sphere inside the view, leaving room for the status capsule.
+    // Fit the bounding sphere inside the view, leaving room for the receive rate.
     const f = Math.min(h * 1.3, w * 1.15),
       cx = w / 2,
-      cyScreen = (h - 80) / 2,
-      half = 0.94 * Math.min(w / 2, cyScreen - 12),
+      cyScreen = Math.max(h * 0.35, (h - 60) / 2),
+      half = 0.94 * Math.max(1, Math.min(w / 2, cyScreen - 12)),
       eye = this.radius * Math.sqrt(1 + (f / half) ** 2) * this.zoomBias;
     const sy = Math.sin(this.yaw),
       cy = Math.cos(this.yaw),
       sp = Math.sin(this.pitch),
       cp = Math.cos(this.pitch),
       [tx, ty, tz] = this.target,
-      viewDir = [sy * cp, sp, cy * cp],
-      camera = addv(this.target, scale(viewDir, eye));
+      viewDir = [sy * cp, sp, cy * cp];
     const project = (p) => {
       const x = p[0] - tx,
         y = p[1] - ty,
@@ -203,7 +202,7 @@ export class Stage {
     };
 
     // Floor: a 0.5 m grid that fades out radially, batched by opacity.
-    const R = Math.max(3, this.radius * 3),
+    const R = Math.max(1.5, this.radius * 2),
       gx = Math.round(tx * 2) / 2,
       gz = Math.round(tz * 2) / 2,
       buckets = Array.from({ length: 6 }, () => []);
@@ -212,7 +211,9 @@ export class Stage {
       if (fade <= 0) return;
       const p = project(a),
         q = project(b);
-      if (p && q) buckets[Math.min(5, Math.floor(fade * fade * 6))].push(p, q);
+      if (!p || !q) return;
+      const margin = Math.min(1, (h - 52 - Math.max(p.y, q.y)) / 80);
+      if (margin > 0) buckets[Math.min(5, Math.floor(fade * fade * margin * 6))].push(p, q);
     };
     const span = Math.ceil(R * 2) / 2;
     for (let i = -span; i <= span; i += 0.5)
@@ -228,92 +229,43 @@ export class Stage {
         c.moveTo(pts[i].x, pts[i].y);
         c.lineTo(pts[i + 1].x, pts[i + 1].y);
       }
-      c.strokeStyle = css(INK, 0.02 + level * 0.02);
+      c.strokeStyle = css(INK, 0.014 + level * 0.018);
       c.stroke();
     });
 
-    const d = this.data;
-    if (!d) return;
     const b = d.body;
     const headCentre = d.head ? transform(d.head, [0, 0.01, 0.07]) : b[HEAD_JOINT];
 
-    // A soft contact shadow under the figure.
-    c.save();
-    c.filter = "blur(8px)";
-    c.beginPath();
-    for (const [p, r] of [
-      ...b.filter(Boolean).map((p) => [p, 0.07]),
-      ...d.controllers.filter(Boolean).map((p) => [p, 0.04]),
-      ...d.hands.map((hand) => hand[0]).filter(Boolean).map((p) => [p, 0.04]),
-      ...(headCentre ? [[headCentre, 0.1]] : []),
-    ]) {
-      const ring = Array.from({ length: 20 }, (_, i) =>
-        project([p[0] + r * Math.cos((TAU * i) / 20), 0, p[2] + r * Math.sin((TAU * i) / 20)]),
-      );
-      if (ring.some((v) => !v)) continue;
-      ring.forEach((v, i) => (i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)));
-      c.closePath();
+    // Ground contact is meaningful only for joints close to the floor.
+    for (const joint of b) {
+      if (!joint || joint[1] > 0.15) continue;
+      const p = project([joint[0], 0, joint[2]]);
+      if (!p) continue;
+      const r = p.k * 0.14;
+      c.save();
+      c.translate(p.x, p.y);
+      c.scale(1, Math.max(0.14, Math.abs(sp)));
+      const shadow = c.createRadialGradient(0, 0, 0, 0, 0, r);
+      shadow.addColorStop(0, css(INK, Math.min(0.16, 0.15 - joint[1])));
+      shadow.addColorStop(1, css(INK, 0));
+      c.fillStyle = shadow;
+      c.fillRect(-r, -r, 2 * r, 2 * r);
+      c.restore();
     }
-    c.fillStyle = css(INK, 0.08);
-    c.fill("nonzero");
-    c.restore();
 
     const queue = [];
     const add = (z, paint) => queue.push({ z, paint });
-    // A flat-shaded 3D triangle, culled when it faces away from the camera.
-    const face = (a, bb, cc, rgb) => {
-      const n = normalize(cross(sub(bb, a), sub(cc, a)));
-      const mid = scale(addv(addv(a, bb), cc), 1 / 3);
-      if (dot(n, sub(camera, mid)) <= 0) return;
-      const pts = [a, bb, cc].map(project);
-      if (pts.some((v) => !v)) return;
-      const color = css(shade(rgb, 0.72 + 0.42 * Math.max(0, dot(n, LIGHT))));
-      add((pts[0].z + pts[1].z + pts[2].z) / 3, () => {
-        c.beginPath();
-        c.moveTo(pts[0].x, pts[0].y);
-        c.lineTo(pts[1].x, pts[1].y);
-        c.lineTo(pts[2].x, pts[2].y);
-        c.closePath();
-        c.fillStyle = color;
-        c.strokeStyle = color;
-        c.lineWidth = 0.6;
-        c.fill();
-        c.stroke();
-      });
-    };
-    // Octahedral bone: wide just past the parent joint, tapering to the child.
-    const bone = (from, to, rgb, maxWidth = 0.032) => {
-      if (!from || !to) return;
-      const axis = sub(to, from),
-        length = Math.hypot(...axis);
-      if (length < 1e-4) return;
-      const u = scale(axis, 1 / length),
-        helper = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0],
-        e1 = normalize(cross(u, helper)),
-        e2 = cross(u, e1),
-        r = Math.max(0.008, Math.min(maxWidth, length * 0.13)),
-        base = addv(from, scale(axis, 0.18));
-      const ring = [e1, e2, scale(e1, -1), scale(e2, -1)].map((e) => addv(base, scale(e, r)));
-      for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        face(from, ring[j], ring[i], rgb);
-        face(to, ring[i], ring[j], rgb);
-      }
-    };
     const ball = (centre, radius, rgb, ring) => {
       const p = centre && project(centre);
       if (!p) return;
-      add(p.z - radius, () => {
-        const r = Math.max(2, p.k * radius),
-          g = c.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
-        g.addColorStop(0, css(shade(rgb, 1.35)));
-        g.addColorStop(1, css(rgb));
+      add(p.z - (ring ? radius : 0), () => {
+        const r = Math.max(2, p.k * radius);
         c.beginPath();
         c.arc(p.x, p.y, r, 0, TAU);
-        c.fillStyle = g;
+        c.fillStyle = css(rgb);
         c.fill();
         if (ring) {
-          c.lineWidth = Math.max(1, r * 0.24);
+          c.lineWidth = Math.max(1, r * 0.42);
           c.strokeStyle = css(ring);
           c.stroke();
         }
@@ -326,28 +278,33 @@ export class Stage {
         c.beginPath();
         pts.forEach((v, i) => (i ? c.lineTo(v.x, v.y) : c.moveTo(v.x, v.y)));
         c.closePath();
-        c.fillStyle = fill;
+        c.fillStyle = c.strokeStyle = fill;
+        c.lineWidth = 0.75;
         c.fill();
+        c.stroke();
       });
     };
-    const line = (a, bb, rgb, widthPx) => {
+    const line = (a, bb, rgb, widthMetres) => {
       const p = a && project(a),
         q = bb && project(bb);
       if (!p || !q) return;
-      add((p.z + q.z) / 2, () => {
+      // Sort each half with its joint so the stroke never covers its own endpoint.
+      const half = (end) => {
         c.beginPath();
-        c.moveTo(p.x, p.y);
-        c.lineTo(q.x, q.y);
-        c.lineWidth = widthPx;
+        c.moveTo(end.x, end.y);
+        c.lineTo((p.x + q.x) / 2, (p.y + q.y) / 2);
+        c.lineWidth = Math.max(1.5, widthMetres * (p.k + q.k) / 2);
         c.strokeStyle = css(rgb);
         c.stroke();
-      });
+      };
+      add(p.z, () => half(p));
+      add(q.z, () => half(q));
     };
     const ray = (pose, from, length, rgb) => {
       const p = project(transform(pose, [0, 0, -from])),
         q = project(transform(pose, [0, 0, -length]));
       if (!p || !q) return;
-      add((p.z + q.z) / 2, () => {
+      add(p.z + 0.01, () => {
         const g = c.createLinearGradient(p.x, p.y, q.x, q.y);
         g.addColorStop(0, css(rgb, 0.6));
         g.addColorStop(1, css(rgb, 0));
@@ -378,34 +335,48 @@ export class Stage {
         const j = (i + 1) % near.length;
         polygon([far[i], far[j], near[j], near[i]], side);
       }
+      polygon(far, side);
       polygon(near, front);
     };
     const sideColor = (side) => (side < 0 ? CENTRE : SIDES[side]);
 
-    // Skeleton: octahedral bones coloured by side, white joint balls ringed in the same colour.
+    if (this.model) {
+      const view = { w, h, f, eye, cyScreen, viewDir, target: this.target, right: [cy, 0, -sy] };
+      if (!this.model.render(view, d, this.parents, transform, handBones, JOINT_SIDE)) {
+        this.model.canvas.remove();
+        this.model = null;
+      }
+    }
+    if (this.model) {
+      if (d.head) ray(d.head, 0.05, 0.6, INK);
+      d.controllers.forEach((pose, side) => {
+        if (pose) ray(pose, 0.04, 0.32, SIDES[side]);
+      });
+      queue.forEach((o) => o.paint());
+      return;
+    }
+
+    // Project limb widths in metres so hands and joints scale with the body.
     b.forEach((p, i) => {
       const parent = this.parents[i];
-      if (parent >= 0 && i !== HEAD_JOINT) bone(b[parent], p, sideColor(JOINT_SIDE[i]));
+      if (parent >= 0 && i !== HEAD_JOINT) line(b[parent], p, sideColor(JOINT_SIDE[i]), 0.024);
     });
-    if (b[12] && headCentre) bone(b[12], headCentre, CENTRE, 0.025);
+    if (b[12] && headCentre) line(b[12], headCentre, CENTRE, 0.025);
     b.forEach((p, i) => {
-      if (p && i !== HEAD_JOINT) ball(p, 0.022, [245, 245, 247], sideColor(JOINT_SIDE[i]));
+      if (p && i !== HEAD_JOINT) ball(p, 0.019, [248, 249, 250], sideColor(JOINT_SIDE[i]));
     });
 
     // Head: a sphere wearing the headset visor, with a gaze ray.
-    if (headCentre) ball(headCentre, HEAD_RADIUS, [210, 210, 215]);
+    if (headCentre) ball(headCentre, HEAD_RADIUS, [205, 211, 216]);
     if (d.head) {
-      slab(d.head, 0.092, 0.047, 0.035, css([44, 44, 46]), css([99, 99, 102]));
+      slab(d.head, 0.092, 0.047, 0.035, css(INK), css(CENTRE));
       ray(d.head, 0.04, 0.6, INK);
     }
 
     // Hands: thin bones with joint dots, coloured by side.
     d.hands.forEach((hand, side) => {
       const rgb = SIDES[side];
-      handBones.forEach(([i, j]) => {
-        const p = hand[i] && project(hand[i]);
-        line(hand[i], hand[j], rgb, Math.max(1.5, p ? p.k * 0.007 : 1.5));
-      });
+      handBones.forEach(([i, j]) => line(hand[i], hand[j], rgb, 0.006));
       hand.forEach((p) => p && ball(p, 0.0055, rgb));
     });
 
@@ -414,7 +385,7 @@ export class Stage {
       if (!pose) return;
       const rgb = SIDES[side];
       slab(pose, 0.032, 0.026, 0.016, css(rgb), css(shade(rgb, 0.75)));
-      bone(transform(pose, [0, -0.005, 0.005]), transform(pose, [0, -0.08, 0.045]), rgb, 0.018);
+      line(transform(pose, [0, -0.005, 0.005]), transform(pose, [0, -0.08, 0.045]), rgb, 0.026);
       ray(pose, 0.02, 0.32, rgb);
     });
 

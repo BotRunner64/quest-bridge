@@ -22,7 +22,7 @@ def test_browser_receives_latest_pose_and_clears_stale_scene():
         runner = await start_viewer(bridge, port)
         try:
             async with aiohttp.ClientSession() as client:
-                for path in ("/", "/viewer.css", "/viewer.js", "/scene.js"):
+                for path in ("/", "/viewer.css", "/viewer.js", "/scene.js", "/models.js"):
                     async with client.get(url + path) as response:
                         assert response.status == 200
                 async with client.get(url + "/stream", headers={"Origin": "http://elsewhere"}) as response:

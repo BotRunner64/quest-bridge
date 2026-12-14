@@ -45,7 +45,7 @@ async def start_viewer(bridge: QuestBridge, port: int) -> web.AppRunner:
 
     async def asset(request):
         name = request.match_info.get("name", "index.html")
-        if name not in {"index.html", "viewer.css", "viewer.js", "scene.js"}:
+        if name not in {"index.html", "viewer.css", "viewer.js", "scene.js", "models.js"}:
             raise web.HTTPNotFound()
         return web.FileResponse(ASSETS / name, headers={"Cache-Control": "no-cache"})
 

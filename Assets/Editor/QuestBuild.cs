@@ -15,6 +15,7 @@ using UnityEngine.SpatialTracking;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Hands.OpenXR;
 using UnityEngine.XR.OpenXR.Features.Interactions;
+using UnityEngine.XR.OpenXR.Features.Meta;
 using UnityEngine.XR.Management;
 using UnityEngine.XR.OpenXR;
 
@@ -60,7 +61,8 @@ public static class QuestBuild
             "com.unity.openxr.feature.metaquest", "com.unity.openxr.feature.input.oculustouch",
             "com.unity.openxr.feature.input.metaquestplus",
             "com.unity.openxr.feature.compositionlayers", "com.unity.openxr.feature.arfoundation-meta-session",
-            "com.unity.openxr.feature.arfoundation-meta-camera", "org.questbridge.body"
+            "com.unity.openxr.feature.arfoundation-meta-camera", BoundaryVisibilityFeature.featureId,
+            "org.questbridge.body"
         })
         {
             var feature = FeatureHelpers.GetFeatureWithIdForBuildTarget(Android, id);
@@ -73,6 +75,14 @@ public static class QuestBuild
         var settings = OpenXRSettings.GetSettingsForBuildTargetGroup(Android);
         settings.GetFeature<MicrosoftHandInteraction>().enabled = false;
         settings.GetFeature<HandTracking>().enabled = true;
+
+        // The Meta OpenXR plug-in waits for visible passthrough before suppression can succeed.
+        var boundary = new SerializedObject(settings.GetFeature<BoundaryVisibilityFeature>());
+        var suppress = boundary.FindProperty("m_SuppressVisibility");
+        if (suppress == null)
+            throw new BuildFailedException("Missing Meta OpenXR Suppress Visibility setting.");
+        suppress.boolValue = true;
+        boundary.ApplyModifiedPropertiesWithoutUndo();
 
         if (!File.Exists(ScenePath))
         {

@@ -8,7 +8,9 @@ quest-bridge-receiver --record recordings/session.jsonl
 quest-bridge-receiver --help
 ```
 
-Open http://127.0.0.1:8765/ on the receiver PC when using `--web`. Use `--web-port` to choose another local port. The browser pulls the newest pose on each display tick. The body is drawn as a motion-capture skeleton, left side blue, right side orange, centre line graphite. The camera follows the person and keeps the whole body in frame; drag to rotate, scroll to zoom, double-click to reset the view. The status capsule shows the receive rate and recent frame intervals, marking gaps over 40 ms in red.
+Open http://127.0.0.1:8765/ on the receiver PC when using `--web`. Use `--web-port` to choose another local port. The browser pulls the newest pose on each display tick. The default matte mannequin uses blue wrist and ankle bands on the left and orange bands on the right. The camera follows the person and keeps the whole body in frame; drag to rotate, scroll to zoom, double-click to reset the view. When no pose is available, a single message explains the current state. During tracking the footer shows the receive rate and recent frame intervals, marking gaps over 40 ms in red.
+
+Append `?model=facet` for a low-poly figure, `?model=rig` for a ball-joint skeleton or `?model=line` for the line view. The viewer falls back to the line view when WebGL 2 is unavailable. Model surfaces illustrate the pose. Their dimensions are approximate and do not affect the recorded joints.
 
 The JSONL file starts with recording metadata, followed by one raw tracking payload per line. Lines include a receiver sequence number and a PC wall-clock timestamp.
 

@@ -1,12 +1,14 @@
 import { Stage } from "./scene.js";
 
 const $ = (id) => document.getElementById(id);
-const stage = new Stage($("scene"));
+const model = new URLSearchParams(location.search).get("model") || "studio";
+const stage = new Stage($("scene"), model);
 const messages = {
   connecting: "正在连接…",
   lost: "接收器未运行",
   offline: "在头显中打开 Quest Bridge",
   waiting: "等待头显数据",
+  empty: "已连接，暂无有效姿态",
 };
 const SPIKE_MS = 40;
 
@@ -32,10 +34,10 @@ function drawGaps(gaps) {
   c.clearRect(0, 0, w, h);
   const recent = gaps.slice(-48),
     step = w / 48,
-    cap = 100;
+    cap = 80;
   recent.forEach((gap, i) => {
     const bar = Math.max(2, (Math.min(gap, cap) / cap) * h);
-    c.fillStyle = gap > SPIKE_MS ? "#ff3b30" : "#1d1d1f59";
+    c.fillStyle = gap > SPIKE_MS ? "#c43d31" : "#89949f";
     c.fillRect(w - (recent.length - i) * step, h - bar, step * 0.6, bar);
   });
 }
@@ -61,12 +63,18 @@ function connect() {
       return;
     }
     outstanding = false;
-    const changed = m.state !== state;
-    state = m.state;
-    if (m.metrics) metrics = m.metrics;
-    if (m.scene) stage.update(m.scene);
-    if (state !== "live") stage.update(null);
-    if (changed) renderStatus();
+    if (m.state !== "live") {
+      metrics = null;
+      stage.update(null);
+    } else {
+      if (m.metrics) metrics = m.metrics;
+      if (m.scene) stage.update(m.scene);
+    }
+    const next = m.state === "live" && !stage.data ? "empty" : m.state;
+    if (state !== next) {
+      state = next;
+      renderStatus();
+    }
   };
   ws.onclose = () => {
     state = "lost";

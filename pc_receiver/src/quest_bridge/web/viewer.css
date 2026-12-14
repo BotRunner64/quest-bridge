@@ -1,34 +1,32 @@
 :root {
   color-scheme: light;
-  --ink: #1d1d1f;
-  --quiet: #6e6e73;
-  --live: #30d158;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+  background: #f8f9fa;
+  color: #505860;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC",
     "Helvetica Neue", "Noto Sans CJK SC", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-}
-
-html,
 body {
-  height: 100%;
+  margin: 0;
   overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 38%, #fbfbfd 0%, #ececf0 100%);
-  color: var(--ink);
 }
 
 #scene {
   display: block;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   cursor: grab;
   touch-action: none;
   outline: none;
+}
+
+.model {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
 }
 
 #scene:active {
@@ -36,63 +34,32 @@ body {
 }
 
 #scene:focus-visible {
-  box-shadow: inset 0 0 0 3px #0071e366;
+  box-shadow: inset 0 0 0 2px #346ba1;
 }
 
 #status {
   position: fixed;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
+  inset: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 20px;
-  background: #ffffffb8;
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  box-shadow:
-    0 0 0 0.5px #0000001a,
-    0 8px 24px #0000000f;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  justify-content: center;
+  gap: 12px;
   user-select: none;
   pointer-events: none;
 }
 
-#status i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #c7c7cc;
-  transition: background-color 0.3s;
-}
-
-#status.live i {
-  background: var(--live);
-}
-
-#status:not(.live) {
-  color: var(--quiet);
+#status.live {
+  top: auto;
+  height: 60px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 #gaps {
-  display: none;
   width: 96px;
-  height: 18px;
+  height: 20px;
 }
 
-#status.live #gaps {
-  display: block;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #status i {
-    transition: none;
-  }
+#status:not(.live) #gaps {
+  display: none;
 }
