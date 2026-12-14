@@ -1,61 +1,65 @@
-# 从源码运行 Quest Bridge
+# Develop Quest Bridge from source
 
-[首次安装](../README.md#第一次连接) · [Python SDK](../pc_receiver/README.md) · [连接排查](connection.md)
+[First connection](../README.md#first-connection) · [Python SDK](../pc_receiver/README.md) · [Troubleshooting](connection.md)
 
-项目目前处于开发阶段。日常改动用 Git 提交记录，测试包在本地构建。以下命令均在仓库根目录运行。
+Quest Bridge is in development. Use Git commits to track changes and build test packages locally. Run the commands below from the repository root.
 
-## 查看器与接收器
+## Viewer and receiver
 
-在 Python 3.10 或更高版本的虚拟环境中安装源码。接收器启动后，在同一台电脑上打开 [Web Viewer](http://127.0.0.1:8765/)。
+Install the receiver in a virtual environment with Python 3.10 or newer. Once the receiver starts, open [Web Viewer](http://127.0.0.1:8765/) on the same PC.
 
 ```sh
 python -m pip install -e ./pc_receiver
 quest-bridge-receiver --web
 ```
 
-如果修改代码后看不到变化，运行 `python -c "import quest_bridge; print(quest_bridge.__file__)"`，确认路径指向本仓库的 `pc_receiver/src/quest_bridge`。在同一个环境重新启动接收器并刷新浏览器。
+If your changes don't appear, run `python -c "import quest_bridge; print(quest_bridge.__file__)"`. The path should point inside `pc_receiver/src/quest_bridge` in this checkout. Restart the receiver in the same environment and refresh the browser.
 
-**看动作。** 镜头自动跟随人物。拖动旋转，滚轮缩放，双击复位。左侧标蓝，右侧标橙，地面网格每格 0.5 米。模型尺寸只是示意，缺失腿部关节时不会补画双腿。
+**Inspect motion.** The camera follows the wearer. Drag to rotate, scroll to zoom and double-click to reset. Blue marks the wearer's left side and orange marks the right. Each floor grid square is 0.5 metres across. The mannequin's proportions are approximate. If leg joints are missing, the viewer leaves out the legs.
 
-**看数据。** 底部显示电脑接收追踪帧的频率和最近的收帧间隔。红柱表示两次收帧相隔超过 40 ms。要判断是采样间隔变化还是接收不均匀，可以对比[同一对帧的两个时间差](../pc_receiver/README.md#timing)。
+**Read the timing chart.** The footer shows how often the PC receives tracking frames and the gaps between recent arrivals. A red bar indicates a gap longer than 40 ms. To distinguish changes in sampling from uneven delivery, compare [the sample and arrival intervals](../pc_receiver/README.md#timing) for the same pair of frames.
 
-**切换模型。** 打开[默认人偶](http://127.0.0.1:8765/)、[低多边形](http://127.0.0.1:8765/?model=facet)、[球关节骨架](http://127.0.0.1:8765/?model=rig) 或[线框](http://127.0.0.1:8765/?model=line)。没有 WebGL 2 时自动使用线框。切换模型只改变浏览器绘制方式，录制的数据相同。
+**Switch models.** Open the [default mannequin](http://127.0.0.1:8765/), [low-poly model](http://127.0.0.1:8765/?model=facet), [joint rig](http://127.0.0.1:8765/?model=rig) or [line view](http://127.0.0.1:8765/?model=line). The viewer falls back to lines when WebGL 2 is unavailable. Switching models changes only the browser rendering. Recorded joint data stays the same.
 
-## 构建头显应用
+## Build the headset app
 
-使用 [项目指定的 Unity 6000.3.29f1](../ProjectSettings/ProjectVersion.txt)，安装 Android Build Support，包含 SDK、NDK 和 OpenJDK。用 Unity Hub 打开仓库，切换到 Android 平台，选择 **Quest Bridge → Build Android APK**。
+Install [Unity 6000.3.29f1](../ProjectSettings/ProjectVersion.txt) with Android Build Support, including the SDK, NDK and OpenJDK. Open the repository in Unity Hub, switch to Android and choose **Quest Bridge → Build Android APK**.
 
-也可关闭编辑器后在终端构建。把 `Unity` 换成编辑器可执行文件的路径。
+For a command-line build, close the editor and replace `Unity` with the path to the editor executable.
 
 ```sh
 Unity -batchmode -nographics -quit -buildTarget Android -projectPath . -executeMethod QuestBuild.Build -logFile Builds.log
 ```
 
-[构建脚本](../Assets/Editor/QuestBuild.cs) 输出 ARM64、IL2CPP 的 `Builds/quest-bridge.apk`。应用包名为 `org.questbridge.client`。用 USB 连接已开启开发者模式的头显，允许调试后运行 `adb install -r Builds/quest-bridge.apk` 安装。
+The [build script](../Assets/Editor/QuestBuild.cs) uses IL2CPP to build an ARM64 APK at `Builds/quest-bridge.apk`. The package name is `org.questbridge.client`. Enable developer mode, connect the headset over USB, allow debugging and run `adb install -r Builds/quest-bridge.apk`.
 
-> **佩戴前请留出活动空间。** 应用在彩色透视可见时请求隐藏系统边界提示。系统可能拒绝请求或恢复提示。视频窗口还会遮挡部分视野。
+> **Clear space around you before putting on the headset.** The app requests that the system hide boundary prompts while color passthrough is visible. The system may deny the request or restore the prompts. The video window also obscures part of your view.
 
-连接后，电脑地址和按键提示显示约 6 秒。按 **X**、**Y** 或已启用的 **A** 后，提示至少再显示 4 秒。提示收起时追踪仍在继续。断线、等待视频或所有通道关闭时，相关提示会保留。
+The headset displays the PC address and button hints for about 6 seconds after connecting. Pressing **X**, **Y** or **A** (when video is enabled) keeps the hints visible for at least another 4 seconds. Tracking continues after the hints disappear. The headset keeps status messages visible when disconnected, waiting for video or running with all tracking channels off.
 
-## 验证改动
+## Test your changes
 
-**电脑端**可以在没有头显的机器上运行测试。测试包括 UDP 分片重组和乱序处理、TCP 追踪、浏览器数据流、JSONL 录制，以及 WebRTC 协商和视频解码。运行环境需要允许本机套接字通信。
+### PC receiver
+
+You can run these tests without a headset. They cover UDP fragment reassembly and out-of-order delivery, TCP tracking, browser streaming, JSONL recording, WebRTC negotiation and video decoding. The test environment must allow local socket connections.
 
 ```sh
 python -m pip install -e ./pc_receiver pytest
 python -m pytest -q pc_receiver/tests
 ```
 
-**Unity 端**可以在有图形设备的电脑上验证视频回传。关闭其他接收器，在第一个终端启动测试图。
+### Unity video playback
+
+Use a PC with a graphics device. Stop any other receivers and start the test pattern in the first terminal.
 
 ```sh
 quest-bridge-receiver --video test-pattern
 ```
 
-在第二个终端运行以下命令，保留图形模式，让检查脚本自行退出。
+Run the following command in a second terminal. Keep graphics enabled and let the check exit on its own.
 
 ```sh
 Unity -batchmode -projectPath . -executeMethod QuestPlayModeCheck.Run -logFile PlayMode.log
 ```
 
-[检查脚本](../Assets/Editor/QuestPlayModeCheck.cs) 等待 TCP 连通和至少 3 帧已解码视频。成功时 `PlayMode.log` 会记录 `Quest Bridge play mode received`，超时 60 秒则以状态码 1 退出。手部、身体追踪和透视效果仍需在头显上验证。
+The [Play Mode check](../Assets/Editor/QuestPlayModeCheck.cs) waits for a TCP connection and at least 3 decoded video frames. On success, `PlayMode.log` contains `Quest Bridge play mode received`. The check exits with status 1 if it times out after 60 seconds. Use the headset to verify hand tracking, body tracking and passthrough.

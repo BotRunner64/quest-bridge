@@ -1,77 +1,79 @@
 # Quest Bridge
 
-Quest Bridge 把 **Meta Quest 3S 追踪到的动作传给 Python**，也能把 **Python 生成的画面送回头显**。只想采集动作时，运行一条命令就能在浏览器里看姿态，同时把数据存成 JSONL。
+Stream motion from a **Meta Quest 3S to Python** and send **RGB video from Python back to the headset**. To capture motion, one command starts a live 3D view in your browser and records tracking data to JSONL.
 
-![左侧是佩戴 Quest 3S 的人，右侧是电脑根据同一段追踪数据绘制的动作](docs/images/quest-bridge-demo.gif)
+![A person wearing a Quest 3S on the left and a mannequin following the same movements on the right](docs/images/quest-bridge-demo.gif)
 
-左侧是实际动作，右侧是电脑用关节数据画出的人偶。镜头随人移动，蓝色标记左侧，橙色标记右侧。
+The PC draws the mannequin from the joint positions it receives. The camera follows the wearer. Blue marks the wearer's left side and orange marks the right.
 
-[安装与连接](#第一次连接) · [录制动作](#录制动作) · [Python 双向示例](#用右手扳机控制头显中的进度条) · [连接排查与 USB 调试](docs/connection.md) · [构建与测试](docs/development.md)
+[First connection](#first-connection) · [Record motion](#record-motion) · [Two-way Python example](#control-a-bar-in-the-headset-with-the-right-trigger) · [Troubleshooting and USB](docs/connection.md) · [Build and test](docs/development.md)
 
-## 第一次连接
+## First connection
 
-项目还在开发中，请从同一份源码构建头显应用并安装电脑端。以下命令在仓库根目录运行。准备好 Python 3.10 或更高版本、`adb` 和一根 USB 数据线。让电脑和头显接入同一可信局域网。首次安装 APK 需要 USB，之后可以拔线使用。
+Quest Bridge is in development. Build the headset app and install the receiver from the same checkout. Run the commands below from the repository root.
 
-### 1. 在头显上安装应用
+Use Python 3.10 or newer and connect the PC and headset to the same trusted LAN. You'll need `adb` and a USB data cable to install the APK. You can unplug the cable afterwards.
 
-用 Unity **6000.3.29f1** 打开仓库，切换到 Android，选择 **Quest Bridge → Build Android APK**。首次配置 Unity 或使用命令行构建时，参见[构建头显应用](docs/development.md#构建头显应用)。
+### 1. Install the headset app
 
-在 Quest 上开启开发者模式，用 USB 连接电脑并在头显内允许调试。设备状态应为 `device`，安装完成会显示 `Success`。
+Open the project in Unity **6000.3.29f1**, switch to Android and choose **Quest Bridge → Build Android APK**. See [Build the headset app](docs/development.md#build-the-headset-app) for the required Unity modules and the command-line build.
+
+Enable developer mode on the Quest, connect it over USB and allow USB debugging in the headset. Check that the first command lists the headset as `device`. The second should print `Success`.
 
 ```sh
 adb devices -l
 adb install -r Builds/quest-bridge.apk
 ```
 
-### 2. 在电脑上安装接收器
+### 2. Install the PC receiver
 
-在 Python 虚拟环境中安装接收器。只修改电脑端代码时，无需重新构建 APK。
+Run this command in a Python virtual environment. If you only change the PC code, you can keep using the same APK.
 
 ```sh
 python -m pip install -e ./pc_receiver
 ```
 
-### 3. 做一次双向测试
+### 3. Test both directions
 
-在刚才安装的 Python 环境中启动接收器，保持终端运行。测试图由程序生成，无需摄像头。
+Start the receiver in the same environment and leave the terminal open. The receiver generates the test pattern, so you don't need a camera.
 
 ```sh
 quest-bridge-receiver --web --video test-pattern
 ```
 
-> **佩戴前请留出活动空间。** 彩色透视开启时，应用会请求隐藏系统边界提示。视频窗口也会遮挡部分视野。
+> **Clear space around you before putting on the headset.** The app requests that the system hide boundary prompts while color passthrough is active. The video window also obscures part of your view.
 
-在头显应用库的「未知来源」中打开 **Quest Bridge**。头显会自动发现电脑并短暂显示连接地址，提示收起后追踪会继续。在运行接收器的电脑上打开 [Web Viewer](http://127.0.0.1:8765/)。
+Open **Quest Bridge** under **Unknown Sources** in the headset's app library. The headset discovers the PC automatically and briefly shows its address. Tracking continues when the message disappears. Open [Web Viewer](http://127.0.0.1:8765/) on the PC running the receiver.
 
-- **头显 → 电脑**　转头或抬起手柄，浏览器里的姿态应随之变化。
-- **电脑 → 头显**　头显里应看到彩色渐变图和移动的白条。按右手柄 **A** 隐藏画面，再按一次恢复。浏览器里的动作仍会更新。
+- **Headset → PC** — Turn your head or lift a controller. The pose in the browser should move with you.
+- **PC → headset** — Look for a white bar moving across a color gradient. Press **A** on the right controller to hide the preview and press it again to bring it back. Tracking should keep updating in the browser.
 
-只有一边正常时，按[已经看到的现象排查](docs/connection.md)。只看动作可以去掉 `--video test-pattern`，只收数据可以再去掉 `--web`。
+If only one direction works, [troubleshoot by symptom](docs/connection.md). Omit `--video test-pattern` for tracking alone. Omit `--web` as well to run without the browser view.
 
-## 录制动作
+## Record motion
 
-按 **Ctrl+C** 停止上一个接收器，然后运行下方命令。开始时终端会打印文件路径，结束时再按 **Ctrl+C** 查看录到的帧数。
+Stop the previous receiver with **Ctrl+C** and run the command below. The terminal prints the file path at startup. Press **Ctrl+C** again to finish and see how many frames you recorded.
 
 ```sh
 quest-bridge-receiver --web --record
 ```
 
-文件默认保存在 `quest_bridge_recordings/`，按开始时间命名。JSONL 记录电脑收到的追踪数据，不含视频。**要停止采集某类动作，在头显上关掉对应通道。**
+The receiver names each file by its start time and saves it under `quest_bridge_recordings/`. The JSONL file contains the tracking snapshots the PC received. Video is excluded.
 
-左手柄 **X** 循环选择通道，**Y** 开关当前通道。四个通道启动时默认全开。
+**Choose what to record on the headset.** Press **X** on the left controller to cycle through channels and **Y** to toggle the selected channel. All four start enabled.
 
-| 头显面板 | Python 中能读到什么 | 采集时留意 |
+| Channel | Python data | What to check |
 | --- | --- | --- |
-| Head | `frame.head` 的位置和旋转 | 失去追踪时为 `None` |
-| Controllers | `frame.controllers.left` 和 `.right` 的位姿、摇杆、扳机、握力和按键 | 位姿可能为 `None`，菜单键取决于系统 |
-| Hands | `frame.left_hand` 和 `frame.right_hand`，每手 26 个关节 | 先在系统中启用手部追踪，放下手柄，检查每个关节的有效性 |
-| Body | `frame.body` 的 24 个关节槽位 | 腿部由 Quest 运行时估计。只有上身数据时，腿部槽位保留为零 |
+| Head | Position and rotation in `frame.head` | The pose is `None` when tracking is lost |
+| Controllers | Pose, thumbstick, trigger, grip and buttons in `frame.controllers.left` and `frame.controllers.right` | A pose can be `None`. The system may reserve the menu button |
+| Hands | 26 joints per hand in `frame.left_hand` and `frame.right_hand` | Enable hand tracking in system settings, put down the controllers and check each joint's status |
+| Body | 24 joint slots in `frame.body` | The Quest runtime estimates leg poses. When only upper-body tracking is available, leg rows contain zeroes |
 
-位姿使用 OpenXR 右手坐标系，位置单位为米，旋转四元数按 `xyzw` 排列。[用 Python 读回 JSONL](pc_receiver/README.md#read-a-recording) 时可以复用实时处理代码，无需再连接头显。
+Poses use right-handed OpenXR coordinates, positions in metres and quaternions in `xyzw` order. [Read a recording in Python](pc_receiver/README.md#read-a-recording) to reuse your tracking code without connecting the headset.
 
-## 用右手扳机控制头显中的进度条
+## Control a bar in the headset with the right trigger
 
-先停止命令行接收器，下面的脚本会监听同一个端口。将代码保存为 `trigger_bar.py`，运行 `python trigger_bar.py`。保持 **Controllers** 开启，扣动右手柄扳机，头显里的绿色条会随按压深度伸长，松手后缩回。
+Stop the CLI receiver first. This script listens on the same port. Save it as `trigger_bar.py` and run `python trigger_bar.py` with **Controllers** enabled. Squeeze the right trigger to extend the green bar in the headset. Release it to shrink the bar.
 
 ```python
 import numpy as np
@@ -91,10 +93,10 @@ with QuestBridge(video="frames") as bridge:
         bridge.push_video_frame(rgb)
 ```
 
-`after_seq` 让循环等待更新的姿态。把绘制进度条的几行换成相机或仿真渲染代码，仍然用 `push_video_frame` 发送 RGB 图像。现成示例有 [OpenCV](pc_receiver/examples/opencv_camera.py)、[RealSense](pc_receiver/examples/realsense_camera.py) 和 [MuJoCo](pc_receiver/examples/mujoco_camera.py)。
+`after_seq` makes the loop wait for a newer snapshot. To show a camera feed or a simulation, replace the lines that draw the bar and keep sending RGB images with `push_video_frame`. See the [OpenCV](pc_receiver/examples/opencv_camera.py), [RealSense](pc_receiver/examples/realsense_camera.py) and [MuJoCo](pc_receiver/examples/mujoco_camera.py) examples.
 
-更多用法见 [Python SDK 与录制格式（英文）](pc_receiver/README.md)。[查看器与开发指南](docs/development.md) 介绍了模型切换、收帧间隔和头显构建。
+The [Python SDK guide](pc_receiver/README.md) covers frame validity, timing and recording formats. The [development guide](docs/development.md) covers viewer models, frame intervals and headset builds.
 
 ---
 
-Quest Bridge 移植自 [Pico-Bridge](https://github.com/BotRunner64/pico-bridge)，沿用其网络封包、接收器 API 结构和 WebRTC 信令。身体数据来自 Quest 运行时。来源与许可见 [NOTICE](NOTICE) 和 [LICENSE](LICENSE)。
+Quest Bridge adapts the packet format, receiver API and WebRTC signaling from [Pico-Bridge](https://github.com/BotRunner64/pico-bridge). The Quest runtime supplies body tracking. See [NOTICE](NOTICE) and [LICENSE](LICENSE) for attribution and licensing.

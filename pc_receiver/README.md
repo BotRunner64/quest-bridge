@@ -2,11 +2,11 @@
 
 Read Meta Quest 3S poses and controller input in Python, record tracking to JSONL, or stream RGB frames back to the headset. The CLI and the Python SDK each start a receiver. **Stop the CLI before running a Python example on the same port.**
 
-[Headset setup and two-way demo (中文)](https://github.com/BotRunner64/quest-bridge#第一次连接) · [Tracking](#receive-tracking) · [Recordings](#read-a-recording) · [Video](#send-video) · [Transport](#transport)
+[Headset setup and two-way demo](https://github.com/BotRunner64/quest-bridge#first-connection) · [Tracking](#receive-tracking) · [Recordings](#read-a-recording) · [Video](#send-video) · [Transport](#transport)
 
 ## Start a receiver
 
-Use Python 3.10 or newer. Build the [headset app](https://github.com/BotRunner64/quest-bridge/blob/main/docs/development.md#构建头显应用) from the same checkout. From the repository root, run the following commands in your Python environment.
+Use Python 3.10 or newer. Build the [headset app](https://github.com/BotRunner64/quest-bridge/blob/main/docs/development.md#build-the-headset-app) from the same checkout. From the repository root, run the following commands in your Python environment.
 
 ```sh
 python -m pip install -e ./pc_receiver
@@ -134,6 +134,6 @@ For a live source, choose one row. The camera options replace `--video test-patt
 
 ## Transport
 
-The PC advertises on UDP 29888. A headset connects to TCP 63901 for control and WebRTC signaling. Wireless clients negotiate UDP tracking on the same port number. Loopback and legacy clients use TCP tracking. A new connection replaces the previous client. See [connection diagnostics and USB setup (中文)](https://github.com/BotRunner64/quest-bridge/blob/main/docs/connection.md).
+The PC advertises on UDP 29888. A headset connects to TCP 63901 for control and WebRTC signaling. Wireless clients negotiate UDP tracking on the same port number. Loopback and legacy clients use TCP tracking. A new connection replaces the previous client. See [connection diagnostics and USB setup](https://github.com/BotRunner64/quest-bridge/blob/main/docs/connection.md).
 
 Each UDP snapshot is an independently compressed raw DEFLATE stream of UTF-8 JSON. Each datagram is at most 1,200 bytes, including a 22-byte little-endian header (`<16sIBB`) containing the session token, a uint32 sequence, a zero-based uint8 fragment index and a uint8 fragment count. The receiver accepts up to 32 fragments and 65,536 decompressed bytes per snapshot. Once a newer snapshot is complete, delayed fragments of older snapshots are discarded.

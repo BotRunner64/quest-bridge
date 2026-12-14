@@ -1,72 +1,72 @@
-# 连接排查与 USB 调试
+# Connection troubleshooting and USB debugging
 
-[返回首次连接](../README.md#第一次连接) · [指定电脑地址](#指定电脑地址) · [通过-usb-测试追踪](#通过-usb-测试追踪)
+[First connection](../README.md#first-connection) · [Specify the PC address](#specify-the-pc-address) · [Test tracking over USB](#test-tracking-over-usb)
 
-停止原接收器，用下面的命令让终端每秒打印一次状态。
+Stop any running receiver. Start a new one that prints its status every second.
 
 ```sh
 quest-bridge-receiver --web --video test-pattern --status-interval 1
 ```
 
-**先看 `connected`，再看 `seq` 是否增长，最后看头显里的白条是否移动。** 三项分别检查控制连接、追踪数据和视频。哪一步停住，就从对应的一行开始查。
+**Check `connected` first, then watch whether `seq` increases, then look for the moving white bar in the headset.** These checks cover the control connection, tracking and video in that order. Start with the first check that fails.
 
-| 看到的现象 | 下一步 |
+| What you see | What to try |
 | --- | --- |
-| 终端报 `Address already in use` | 停掉占用默认端口的另一个接收器或 Python 脚本。只有网页端口冲突时，加 `--web-port 8766` 并访问 [新地址](http://127.0.0.1:8766/) |
-| 浏览器连不上，终端已经打印 `Web Viewer` | 在运行接收器的电脑上打开终端打印的地址。网页只监听本机，头显不需要打开网页 |
-| `connected=0`，头显一直等连接 | 确认应用已打开，两端在同一局域网且允许设备互访。有多张网卡时[指定电脑地址](#指定电脑地址) |
-| `connected=1`，但 `seq` 停住，`age` 为 `n/a` 或持续变大 | TCP 已连通。若头显显示 UDP，检查电脑能否收到 UDP 63901。首个完整快照到达时会打印 `receiving UDP tracking`。可用 [USB](#通过-usb-测试追踪) 对照 |
-| `seq` 增长，网页却没有姿态 | 用左手柄 **X** 选到 Head，若为 off，按 **Y** 开启。加 `--print-tracking` 重启接收器，查看每帧摘要里有没有 `head=` |
-| 网页动作正常，头显没有测试图 | `video=disabled` 时加上 `--video test-pattern` 重启。已启用时，用右手柄 **A** 检查预览开关。若一直等待视频，检查两端能否通过 WebRTC 协商的 UDP 端口互访 |
-| 测试图能动，换成自己的程序后黑屏或画面静止 | `video="frames"` 在第一次推帧前发送黑帧，随后重复最近一帧。确认程序持续调用 `push_video_frame`，检查[图像格式](../pc_receiver/README.md#send-video) |
+| The terminal reports `Address already in use` | Stop any receiver or Python script using the same port. If only the viewer port is busy, add `--web-port 8766` and open [the new address](http://127.0.0.1:8766/) |
+| The terminal prints `Web Viewer`, but the page won't load | Open the printed address on the PC running the receiver. The viewer only listens on localhost |
+| `connected=0` and the headset keeps waiting | Open the headset app and check that both devices can reach each other on the same LAN. If the PC has multiple network interfaces, [specify the PC address](#specify-the-pc-address) |
+| `connected=1`, but `seq` stays fixed and `age` reads `n/a` or keeps rising | TCP is working. If the headset shows UDP, check inbound UDP port 63901 on the PC. The first complete snapshot triggers the log message `receiving UDP tracking`. Compare with [USB tracking](#test-tracking-over-usb) |
+| `seq` increases, but the viewer shows no pose | Press **X** on the left controller to select Head. If it's off, press **Y**. Restart the receiver with `--print-tracking` and look for `head=` in the frame summaries |
+| The browser shows motion, but the headset shows no test pattern | If the status reads `video=disabled`, restart with `--video test-pattern`. Otherwise, check the preview toggle with **A** on the right controller. If video stays pending, check that both devices can exchange traffic on the UDP ports negotiated by WebRTC |
+| The test pattern moves, but your program shows a black or frozen image | With `video="frames"`, the sender outputs black until the first push, then repeats the latest frame. Check that your program keeps calling `push_video_frame` with the [expected image format](../pc_receiver/README.md#send-video) |
 
-仅在可信网络运行。接收器一次服务一台头显，新客户端连入会替换旧连接。
+Use Quest Bridge on a trusted network. The receiver serves one headset at a time. A new client replaces the current connection.
 
-## 哪些端口需要互通
+## Ports and traffic
 
-| 用途 | 默认方向 | 如何验证 |
+| Purpose | Default direction and port | How to verify |
 | --- | --- | --- |
-| 自动发现 | 电脑广播 → 头显 UDP 29888 | 头显显示电脑地址。手动指定 IP 可以跳过广播 |
-| 控制与视频信令 | 头显发起 → 电脑 TCP 63901 | 终端出现 `connected=1` |
-| 无线追踪 | 头显 → 电脑 UDP 63901 | 终端出现 `receiving UDP tracking`，随后 `seq` 持续增长 |
-| 视频 | 电脑 → 头显，WebRTC 通过 ICE 协商媒体端口 | 头显看到移动的白条 |
-| 查看器 | 本机浏览器 → 127.0.0.1 TCP 8765 | 打开 [Web Viewer](http://127.0.0.1:8765/) |
+| Discovery | PC broadcast → headset, UDP 29888 | The headset shows the PC address. You can bypass discovery by passing an IP to the headset |
+| Control and video signaling | Headset → PC, TCP 63901 | The terminal shows `connected=1` |
+| Wireless tracking | Headset → PC, UDP 63901 | The terminal logs `receiving UDP tracking` and `seq` keeps increasing |
+| Video | PC → headset, media ports negotiated by WebRTC using ICE | The white bar moves in the headset |
+| Viewer | Local browser → 127.0.0.1, TCP 8765 | Open [Web Viewer](http://127.0.0.1:8765/) |
 
-`--tcp-port` 会同时改变控制和追踪的端口号。头显通过 TCP 协商追踪方式。回环地址或不支持 UDP 协商的旧版使用 TCP。**协商成功后，即使防火墙拦截 UDP，头显也不会因为电脑收不到快照而自动切回 TCP。**
+`--tcp-port` changes the port number for both control and tracking. The headset negotiates the tracking transport over TCP. Loopback connections and older versions without UDP negotiation use TCP for tracking. **Once the headset switches to UDP, it stays on UDP for that session even if a firewall blocks every tracking packet.**
 
-## 指定电脑地址
+## Specify the PC address
 
-下文假设电脑在头显所在局域网的 IPv4 是 `192.168.1.20`。请换成自己的地址。
+Replace `192.168.1.20` with the PC's IPv4 address on the headset's LAN.
 
-**广播选错网卡时**，停止原接收器，用下面的命令告诉头显应该连接哪个 IP。头显仍需收到广播。
+**If discovery advertises the wrong address**, stop the receiver and restart it with the correct IP. The headset still needs to receive the broadcast.
 
 ```sh
 quest-bridge-receiver --advertise-ip 192.168.1.20 --web --video test-pattern
 ```
 
-**广播无法到达时**，保持接收器运行，通过 USB 连接头显并允许调试。在另一个终端执行下面的命令。它会重启头显应用，这次直接连接指定 IP。追踪和视频仍走局域网。
+**If broadcasts don't reach the headset**, leave the receiver running, connect the headset over USB and allow debugging. Run the command below in a second terminal. It restarts the headset app with the PC address supplied directly. Tracking and video still travel over the LAN.
 
 ```sh
 adb shell am start -S -n org.questbridge.client/com.unity3d.player.UnityPlayerGameActivity --es bridge_host 192.168.1.20 --ei bridge_port 63901
 ```
 
-如果这次 `seq` 开始增长，说明头显能通过指定地址连接电脑，可以集中检查广播和网卡选择。
+If `seq` now increases, the headset can reach the PC at that address. Focus on broadcast delivery and network interface selection.
 
-## 通过 USB 测试追踪
+## Test tracking over USB
 
-要分辨问题出在无线网络还是采集程序，可以让头显通过 ADB 连接电脑。先停掉旧接收器，在第一个终端运行以下命令。
+Use ADB to test tracking independently of Wi-Fi. Stop the previous receiver and run this command in the first terminal.
 
 ```sh
 quest-bridge-receiver --no-discovery --web
 ```
 
-保持 USB 连接，在第二个终端设置端口映射并重启头显应用。
+Keep the USB cable connected. In the second terminal, map the headset's TCP port to the PC and restart the app.
 
 ```sh
 adb reverse tcp:63901 tcp:63901
 adb shell am start -S -n org.questbridge.client/com.unity3d.player.UnityPlayerGameActivity --es bridge_host 127.0.0.1 --ei bridge_port 63901
 ```
 
-头显应显示 TCP。转动头部，检查[浏览器里的姿态](http://127.0.0.1:8765/)和终端的 `seq`。这一步只验证追踪，ADB 的 TCP 映射没有覆盖 WebRTC 媒体端口。
+The headset should show TCP. Turn your head and check the [browser view](http://127.0.0.1:8765/) and `seq` in the terminal. This test covers tracking only. The ADB mapping handles TCP traffic and leaves WebRTC media ports untouched.
 
-测试结束后执行 `adb reverse --remove tcp:63901`。要恢复自动发现，去掉 `--no-discovery` 重启接收器，完全退出头显应用后从应用库重新打开。
+When you're done, run `adb reverse --remove tcp:63901`. To restore discovery, restart the receiver without `--no-discovery`, fully quit the headset app and reopen it from the app library.
