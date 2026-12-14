@@ -16,7 +16,7 @@ quest-bridge-receiver --web --video test-pattern --status-interval 1
 | 浏览器连不上，终端已经打印 `Web Viewer` | 在运行接收器的电脑上打开终端打印的地址。网页只监听本机，头显不需要打开网页 |
 | `connected=0`，头显一直等连接 | 确认应用已打开，两端在同一局域网且允许设备互访。有多张网卡时[指定电脑地址](#指定电脑地址) |
 | `connected=1`，但 `seq` 停住，`age` 为 `n/a` 或持续变大 | TCP 已连通。若头显显示 UDP，检查电脑能否收到 UDP 63901。首个完整快照到达时会打印 `receiving UDP tracking`。可用 [USB](#通过-usb-测试追踪) 对照 |
-| `seq` 增长，网页却没有姿态 | 用左手柄 **X** 选到 Head，若为 off，按 **Y** 开启。加 `--print-tracking` 重启接收器，查看每帧摘要里有没有 `head=`。发布版网页还要检查图层和暂停状态 |
+| `seq` 增长，网页却没有姿态 | 用左手柄 **X** 选到 Head，若为 off，按 **Y** 开启。加 `--print-tracking` 重启接收器，查看每帧摘要里有没有 `head=` |
 | 网页动作正常，头显没有测试图 | `video=disabled` 时加上 `--video test-pattern` 重启。已启用时，用右手柄 **A** 检查预览开关。若一直等待视频，检查两端能否通过 WebRTC 协商的 UDP 端口互访 |
 | 测试图能动，换成自己的程序后黑屏或画面静止 | `video="frames"` 在第一次推帧前发送黑帧，随后重复最近一帧。确认程序持续调用 `push_video_frame`，检查[图像格式](../pc_receiver/README.md#send-video) |
 

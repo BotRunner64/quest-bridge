@@ -58,6 +58,13 @@ namespace QuestBridge.Network
         private float _lastHeartbeat;
         private float _reconnectTimer;
         private string _lastReportedConnectFailure;
+        private string _appVersion;
+
+        private void Awake()
+        {
+            // The connection callback runs off the Unity main thread.
+            _appVersion = Application.version;
+        }
 
         // ── public API ────────────────────────────────────
 
@@ -262,7 +269,7 @@ namespace QuestBridge.Network
             _sendQueue.Enqueue(PackageHandle.Pack(NetCMD.PACKET_CCMD_CONNECT, connectData));
 
             // Send VERSION
-            var versionData = Encoding.UTF8.GetBytes(requestUdp ? "QuestBridge|0.2.0|udp1" : "QuestBridge|0.2.0");
+            var versionData = Encoding.UTF8.GetBytes($"QuestBridge|{_appVersion}" + (requestUdp ? "|udp1" : ""));
             _sendQueue.Enqueue(PackageHandle.Pack(NetCMD.PACKET_CCMD_SEND_VERSION, versionData));
         }
 

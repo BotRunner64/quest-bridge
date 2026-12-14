@@ -94,7 +94,7 @@ namespace QuestBridge.Camera
                 _ignorePeerStateChanges = true;
                 try
                 {
-                    peer.Close();
+                    // Dispose closes the peer and tolerates prior WebRTC shutdown.
                     peer.Dispose();
                 }
                 finally

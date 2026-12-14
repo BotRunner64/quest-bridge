@@ -6,7 +6,7 @@ Read Meta Quest 3S poses and controller input in Python, record tracking to JSON
 
 ## Start a receiver
 
-Use Python 3.10 or newer. From the repository root, run `python -m pip install -e ./pc_receiver`. Alternatively, install the [v0.3.0 wheel](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.3.0) with `python -m pip install ./quest_bridge-0.3.0-py3-none-any.whl` from the download directory.
+Use Python 3.10 or newer. From the repository root, run `python -m pip install -e ./pc_receiver`. Alternatively, install the [v0.4.0 wheel](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.4.0) with `python -m pip install ./quest_bridge-0.4.0-py3-none-any.whl` from the download directory.
 
 ```sh
 quest-bridge-receiver --web --video test-pattern
@@ -14,7 +14,7 @@ quest-bridge-receiver --web --video test-pattern
 
 Open Quest Bridge on the headset on the same trusted LAN. Open [the viewer](http://127.0.0.1:8765/) on the receiver PC. Turn your head to check tracking in the browser. Look for a moving white bar in the headset to check video. Press **A** on the right controller to hide or restore the preview.
 
-The release wheel has layer controls and a pause button. The source viewer follows the person and supports [alternative models](https://github.com/BotRunner64/quest-bridge/blob/main/docs/development.md). Both run on localhost. Use `--web-port` to change the HTTP port.
+The viewer follows the person. Drag to rotate, scroll to zoom and double-click to reset. Switch between the default mannequin, [low-poly](http://127.0.0.1:8765/?model=facet), [joint rig](http://127.0.0.1:8765/?model=rig) and [line view](http://127.0.0.1:8765/?model=line) on localhost. Use `--web-port` to change the HTTP port.
 
 ## Receive tracking
 

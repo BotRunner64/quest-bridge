@@ -4,7 +4,7 @@ Quest Bridge 把 **Meta Quest 3S 追踪到的动作传给 Python**，也能把 *
 
 ![左侧是佩戴 Quest 3S 的人，右侧是电脑根据同一段追踪数据绘制的动作](docs/images/quest-bridge-demo.gif)
 
-左侧是实际动作，右侧是电脑用关节数据画出的人偶。想复现这个跟随视角，选下面的**源码版电脑端**即可，头显可以沿用发布版 APK。
+左侧是实际动作，右侧是电脑用关节数据画出的人偶。安装 [v0.4.0 的 APK 和 Python wheel](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.4.0) 就能看到图中的跟随视角，无需安装 Unity。
 
 [安装与连接](#第一次连接) · [录制动作](#录制动作) · [Python 双向示例](#用右手扳机控制头显中的进度条) · [连接排查与 USB 调试](docs/connection.md) · [构建与测试](docs/development.md)
 
@@ -14,27 +14,19 @@ Quest Bridge 把 **Meta Quest 3S 追踪到的动作传给 Python**，也能把 *
 
 ### 1. 在头显上安装应用
 
-[v0.3.0 发布页](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.3.0) 配套的是 **v0.2.0 APK** 和 **v0.3.0 电脑端**。头显已安装这个 APK 就可以跳过此步。
-
-在 Quest 上开启开发者模式，用 USB 连接电脑并在头显内允许调试。下载 [quest-bridge.apk](https://github.com/BotRunner64/quest-bridge/releases/download/v0.3.0/quest-bridge.apk)，在下载目录运行以下命令。设备状态应为 `device`，安装完成会显示 `Success`。
+在 Quest 上开启开发者模式，用 USB 连接电脑并在头显内允许调试。下载 [quest-bridge.apk](https://github.com/BotRunner64/quest-bridge/releases/download/v0.4.0/quest-bridge.apk)，在下载目录运行以下命令。设备状态应为 `device`，安装完成会显示 `Success`。
 
 ```sh
 adb devices -l
 adb install -r quest-bridge.apk
 ```
 
-### 2. 在电脑上选一种安装方式
+### 2. 在电脑上安装接收器
 
-**源码版 · 跟随人偶**　[下载并解压源码](https://github.com/BotRunner64/quest-bridge/archive/refs/heads/main.zip) 或使用已有的仓库，在包含 `pc_receiver` 的目录中运行以下命令。电脑端无需安装 Unity。
-
-```sh
-python -m pip install -e ./pc_receiver
-```
-
-**发布版 · 分层骨架**　可以暂停画面、切换正面和俯视。下载 [Python wheel](https://github.com/BotRunner64/quest-bridge/releases/download/v0.3.0/quest_bridge-0.3.0-py3-none-any.whl)，在下载目录运行以下命令。
+下载 [quest_bridge-0.4.0-py3-none-any.whl](https://github.com/BotRunner64/quest-bridge/releases/download/v0.4.0/quest_bridge-0.4.0-py3-none-any.whl)，在下载目录运行以下命令。要修改代码，可以改用[源码安装](docs/development.md#查看器与接收器)。
 
 ```sh
-python -m pip install ./quest_bridge-0.3.0-py3-none-any.whl
+python -m pip install --upgrade ./quest_bridge-0.4.0-py3-none-any.whl
 ```
 
 ### 3. 做一次双向测试
@@ -45,7 +37,9 @@ python -m pip install ./quest_bridge-0.3.0-py3-none-any.whl
 quest-bridge-receiver --web --video test-pattern
 ```
 
-在头显应用库的「未知来源」中打开 **Quest Bridge**。头显会自动发现电脑并显示连接地址。在运行接收器的电脑上打开 [Web Viewer](http://127.0.0.1:8765/)。
+> **佩戴前请留出活动空间。** 彩色透视开启时，应用会请求隐藏系统边界提示。视频窗口也会遮挡部分视野。
+
+在头显应用库的「未知来源」中打开 **Quest Bridge**。头显会自动发现电脑并短暂显示连接地址，提示收起后追踪会继续。在运行接收器的电脑上打开 [Web Viewer](http://127.0.0.1:8765/)。
 
 - **头显 → 电脑**　转头或抬起手柄，浏览器里的姿态应随之变化。
 - **电脑 → 头显**　头显里应看到彩色渐变图和移动的白条。按右手柄 **A** 隐藏画面，再按一次恢复。浏览器里的动作仍会更新。
@@ -60,7 +54,7 @@ quest-bridge-receiver --web --video test-pattern
 quest-bridge-receiver --web --record
 ```
 
-文件默认保存在 `quest_bridge_recordings/`，按开始时间命名。JSONL 记录电脑收到的追踪数据，不含视频。**要停止采集某类动作，在头显上关掉对应通道。** 发布版网页的图层开关和暂停按钮只影响显示。
+文件默认保存在 `quest_bridge_recordings/`，按开始时间命名。JSONL 记录电脑收到的追踪数据，不含视频。**要停止采集某类动作，在头显上关掉对应通道。**
 
 左手柄 **X** 循环选择通道，**Y** 开关当前通道。四个通道启动时默认全开。
 
@@ -97,7 +91,7 @@ with QuestBridge(video="frames") as bridge:
 
 `after_seq` 让循环等待更新的姿态。把绘制进度条的几行换成相机或仿真渲染代码，仍然用 `push_video_frame` 发送 RGB 图像。现成示例有 [OpenCV](pc_receiver/examples/opencv_camera.py)、[RealSense](pc_receiver/examples/realsense_camera.py) 和 [MuJoCo](pc_receiver/examples/mujoco_camera.py)。
 
-更多用法见 [Python SDK 与录制格式（英文）](pc_receiver/README.md)。修改头显应用或切换人偶模型见[源码版指南](docs/development.md)。
+更多用法见 [Python SDK 与录制格式（英文）](pc_receiver/README.md)。[查看器与开发指南](docs/development.md) 介绍了模型切换、收帧间隔和头显构建。
 
 ---
 
