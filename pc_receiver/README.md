@@ -6,9 +6,10 @@ Read Meta Quest 3S poses and controller input in Python, record tracking to JSON
 
 ## Start a receiver
 
-Use Python 3.10 or newer. From the repository root, run `python -m pip install -e ./pc_receiver`. Alternatively, install the [v0.4.0 wheel](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.4.0) with `python -m pip install ./quest_bridge-0.4.0-py3-none-any.whl` from the download directory.
+Use Python 3.10 or newer. Build the [headset app](https://github.com/BotRunner64/quest-bridge/blob/main/docs/development.md#构建头显应用) from the same checkout. From the repository root, run the following commands in your Python environment.
 
 ```sh
+python -m pip install -e ./pc_receiver
 quest-bridge-receiver --web --video test-pattern
 ```
 

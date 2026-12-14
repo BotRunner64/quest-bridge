@@ -4,29 +4,31 @@ Quest Bridge 把 **Meta Quest 3S 追踪到的动作传给 Python**，也能把 *
 
 ![左侧是佩戴 Quest 3S 的人，右侧是电脑根据同一段追踪数据绘制的动作](docs/images/quest-bridge-demo.gif)
 
-左侧是实际动作，右侧是电脑用关节数据画出的人偶。安装 [v0.4.0 的 APK 和 Python wheel](https://github.com/BotRunner64/quest-bridge/releases/tag/v0.4.0) 就能看到图中的跟随视角，无需安装 Unity。
+左侧是实际动作，右侧是电脑用关节数据画出的人偶。镜头随人移动，蓝色标记左侧，橙色标记右侧。
 
 [安装与连接](#第一次连接) · [录制动作](#录制动作) · [Python 双向示例](#用右手扳机控制头显中的进度条) · [连接排查与 USB 调试](docs/connection.md) · [构建与测试](docs/development.md)
 
 ## 第一次连接
 
-准备好 Python 3.10 或更高版本、`adb` 和一根 USB 数据线。让电脑和头显接入同一可信局域网。首次安装 APK 需要 USB，之后可以拔线使用。
+项目还在开发中，请从同一份源码构建头显应用并安装电脑端。以下命令在仓库根目录运行。准备好 Python 3.10 或更高版本、`adb` 和一根 USB 数据线。让电脑和头显接入同一可信局域网。首次安装 APK 需要 USB，之后可以拔线使用。
 
 ### 1. 在头显上安装应用
 
-在 Quest 上开启开发者模式，用 USB 连接电脑并在头显内允许调试。下载 [quest-bridge.apk](https://github.com/BotRunner64/quest-bridge/releases/download/v0.4.0/quest-bridge.apk)，在下载目录运行以下命令。设备状态应为 `device`，安装完成会显示 `Success`。
+用 Unity **6000.3.29f1** 打开仓库，切换到 Android，选择 **Quest Bridge → Build Android APK**。首次配置 Unity 或使用命令行构建时，参见[构建头显应用](docs/development.md#构建头显应用)。
+
+在 Quest 上开启开发者模式，用 USB 连接电脑并在头显内允许调试。设备状态应为 `device`，安装完成会显示 `Success`。
 
 ```sh
 adb devices -l
-adb install -r quest-bridge.apk
+adb install -r Builds/quest-bridge.apk
 ```
 
 ### 2. 在电脑上安装接收器
 
-下载 [quest_bridge-0.4.0-py3-none-any.whl](https://github.com/BotRunner64/quest-bridge/releases/download/v0.4.0/quest_bridge-0.4.0-py3-none-any.whl)，在下载目录运行以下命令。要修改代码，可以改用[源码安装](docs/development.md#查看器与接收器)。
+在 Python 虚拟环境中安装接收器。只修改电脑端代码时，无需重新构建 APK。
 
 ```sh
-python -m pip install --upgrade ./quest_bridge-0.4.0-py3-none-any.whl
+python -m pip install -e ./pc_receiver
 ```
 
 ### 3. 做一次双向测试

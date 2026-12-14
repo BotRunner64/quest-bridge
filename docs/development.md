@@ -2,7 +2,7 @@
 
 [首次安装](../README.md#第一次连接) · [Python SDK](../pc_receiver/README.md) · [连接排查](connection.md)
 
-只改查看器或 Python 代码时，可以继续使用[发布版 APK](https://github.com/BotRunner64/quest-bridge/releases/latest)。以下命令均在仓库根目录运行。
+项目目前处于开发阶段。日常改动用 Git 提交记录，测试包在本地构建。以下命令均在仓库根目录运行。
 
 ## 查看器与接收器
 
@@ -29,10 +29,9 @@ quest-bridge-receiver --web
 
 ```sh
 Unity -batchmode -nographics -quit -buildTarget Android -projectPath . -executeMethod QuestBuild.Build -logFile Builds.log
-adb install -r Builds/quest-bridge.apk
 ```
 
-[构建脚本](../Assets/Editor/QuestBuild.cs) 输出 ARM64、IL2CPP 的 `Builds/quest-bridge.apk`。应用包名为 `org.questbridge.client`。
+[构建脚本](../Assets/Editor/QuestBuild.cs) 输出 ARM64、IL2CPP 的 `Builds/quest-bridge.apk`。应用包名为 `org.questbridge.client`。用 USB 连接已开启开发者模式的头显，允许调试后运行 `adb install -r Builds/quest-bridge.apk` 安装。
 
 > **佩戴前请留出活动空间。** 应用在彩色透视可见时请求隐藏系统边界提示。系统可能拒绝请求或恢复提示。视频窗口还会遮挡部分视野。
 
@@ -60,10 +59,3 @@ Unity -batchmode -projectPath . -executeMethod QuestPlayModeCheck.Run -logFile P
 ```
 
 [检查脚本](../Assets/Editor/QuestPlayModeCheck.cs) 等待 TCP 连通和至少 3 帧已解码视频。成功时 `PlayMode.log` 会记录 `Quest Bridge play mode received`，超时 60 秒则以状态码 1 退出。手部、身体追踪和透视效果仍需在头显上验证。
-
-## 发布节奏
-
-日常开发用 Git 提交记录进度，测试包在本地构建。等一批功能开发完成并通过验证后，再统一更新版本、打标签和发布。
-
-- 同步更新 [Android 的 `bundleVersion`](../ProjectSettings/ProjectSettings.asset)、[Python 包版本](../pc_receiver/pyproject.toml) 和两份 README 的下载链接。递增 `AndroidBundleVersionCode`，头显握手会自动读取应用版本。
-- 从同一次提交构建 APK 和 wheel，检查 APK 的版本与签名、wheel 的版本与网页资源。确认安装示例和双向测试可用后，将两个文件一起附到同一个 GitHub Release。
