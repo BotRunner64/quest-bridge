@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/quest-bridge-demo.gif" alt="左侧为佩戴 Quest 3S 的真人动作，右侧为 Web Viewer 同步显示的追踪姿态">
+</p>
+
 # Quest Bridge
 
 把 Meta Quest 3S 的追踪数据实时传给电脑，并在头显中查看电脑推送的 RGB 视频。Quest 端是 Unity / OpenXR 的 Android 应用，电脑端提供 Python SDK、命令行接收器、JSONL 录制和本地浏览器三维追踪视图。两端通过局域网自动发现，视频使用 WebRTC。
